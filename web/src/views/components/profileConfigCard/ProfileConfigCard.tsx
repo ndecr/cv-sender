@@ -162,11 +162,26 @@ export function ProfileConfigCard({
                 <label>Utilisé aujourd’hui</label>
                 <div className="quota-bar profile-quota-box">
                   <div className="profile-quota-value">
-                    {dailyQuota?.sentToday || 0} / {profileDraft.dailyLimit} envoyés
+                    {dailyQuota?.sentToday || 0} / {dailyQuota?.dailyLimit || profileDraft.dailyLimit}{' '}
+                    envoyés{dailyQuota?.warmupActive ? ` (warm-up J${dailyQuota.warmupDay})` : ''}
                   </div>
                 </div>
               </div>
             </div>
+
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={Boolean(profileDraft.warmupEnabled)}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, warmupEnabled: e.target.checked })
+                }
+              />
+              <span>
+                Mode warm-up progressif anti-spam (5 → 10 → 20 → 30 → {profileDraft.dailyLimit}{' '}
+                emails/jour sur 14 jours)
+              </span>
+            </label>
 
             <div className="field">
               <label htmlFor="cfg-stack">Mots-clés métier / offres détectés sur /recrutement</label>

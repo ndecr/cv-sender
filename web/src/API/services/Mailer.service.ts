@@ -4,15 +4,20 @@ import { buildQueryString } from '../../utils/scripts';
 import type {
   AttachmentFile,
   CandidateParsedProfile,
+  CandidatePersona,
   CoverLetter,
   DailyQuota,
+  DomainDeliverabilityAudit,
+  EmailLogEntry,
   EmailLogStatusFilter,
   EmailPreview,
   EmailTemplate,
   PaginatedEmailLogsResponse,
   SenderProfile,
   SmtpStatus,
+  SpamCheckReport,
   StartCampaignParams,
+  WarmupStatus,
 } from '../../utils/types';
 
 export class MailerService {
@@ -92,11 +97,13 @@ export class MailerService {
     return res.attachments;
   }
 
-  public async deleteAttachment(filename: string): Promise<AttachmentFile[]> {
-    const res = await apiCalls.delete<{ attachments: AttachmentFile[] }>(
+  public async deleteAttachment(filename: string): Promise<{
+    attachments: AttachmentFile[];
+    profile?: SenderProfile;
+  }> {
+    return apiCalls.delete<{ attachments: AttachmentFile[]; profile?: SenderProfile }>(
       `/mailer/attachments/${encodeURIComponent(filename)}`
     );
-    return res.attachments;
   }
 
   public verifySmtp(): Promise<{ ok: boolean; message: string }> {
@@ -138,6 +145,13 @@ export class MailerService {
       ...res,
       items: res.items.map(EmailLogModel.fromJSON),
     };
+  }
+
+  public getEmailLogDetail(id: number): Promise<{
+    log: EmailLogEntry;
+    archivedAttachments: Array<{ filename: string; size: number; url: string }>;
+  }> {
+    return apiCalls.get(`/mailer/logs/${id}`);
   }
 
   public deleteEmailLog(id: number): Promise<{ ok: boolean; deleted: number; sequenceReset: boolean }> {
@@ -233,6 +247,76 @@ export class MailerService {
   public getCoverLetterPdfUrl(siren: string, cacheBuster = ''): string {
     const suffix = cacheBuster ? `?t=${encodeURIComponent(cacheBuster)}` : '';
     return `/api/mailer/cover-letters/${encodeURIComponent(siren)}/pdf${suffix}`;
+  }
+
+  public getDeliverabilityAudit(): Promise<{
+    dnsAudit: DomainDeliverabilityAudit;
+    warmup: WarmupStatus;
+  }> {
+    return apiCalls.get('/mailer/deliverability');
+  }
+
+  public checkTemplateSpam(payload: {
+    subject: string;
+    message: string;
+    signature: string;
+    attachments: string[];
+  }): Promise<SpamCheckReport> {
+    return apiCalls.post('/mailer/spam-check', payload);
+  }
+
+  public listPersonas(): Promise<{ personas: CandidatePersona[]; activePersonaId: number | null }> {
+    return apiCalls.get('/mailer/personas');
+  }
+
+  public createPersona(payload: {
+    name: string;
+    defaultPoste: string;
+    cvFilename?: string;
+    stackKeywords?: string;
+    defaultTemplateId?: number | null;
+  }): Promise<{ persona: CandidatePersona; personas: CandidatePersona[] }> {
+    return apiCalls.post('/mailer/personas', payload);
+  }
+
+  public updatePersona(
+    id: number,
+    payload: Partial<{
+      name: string;
+      defaultPoste: string;
+      cvFilename: string;
+      stackKeywords: string;
+      defaultTemplateId: number | null;
+    }>
+  ): Promise<{ persona: CandidatePersona; personas: CandidatePersona[] }> {
+    return apiCalls.put(`/mailer/personas/${id}`, payload);
+  }
+
+  public parsePersonaCv(
+    id: number,
+    filename?: string
+  ): Promise<{
+    persona: CandidatePersona;
+    profile: SenderProfile;
+    personas: CandidatePersona[];
+  }> {
+    return apiCalls.post(`/mailer/personas/${id}/parse-cv`, { filename });
+  }
+
+  public activatePersona(id: number): Promise<{
+    persona: CandidatePersona;
+    profile: SenderProfile;
+    personas: CandidatePersona[];
+  }> {
+    return apiCalls.post(`/mailer/personas/${id}/activate`);
+  }
+
+  public deletePersona(id: number): Promise<{
+    ok: boolean;
+    personas: CandidatePersona[];
+    profile: SenderProfile;
+  }> {
+    return apiCalls.delete(`/mailer/personas/${id}`);
   }
 }
 

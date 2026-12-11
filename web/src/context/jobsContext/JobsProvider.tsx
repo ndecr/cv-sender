@@ -27,8 +27,10 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const [logs, setLogs] = useState<JobLogEntry[]>([]);
   const [completedJobsVersion, setCompletedJobsVersion] = useState(0);
   const [lastDryRunPreviews, setLastDryRunPreviews] = useState<DryRunPreviewItem[]>([]);
+  const [lastBatchAiSirens, setLastBatchAiSirens] = useState<string[]>([]);
 
   const clearDryRunPreviews = useCallback(() => setLastDryRunPreviews([]), []);
+  const clearBatchAiSirens = useCallback(() => setLastBatchAiSirens([]), []);
 
   const eventSourceRef = useRef<EventSource | null>(null);
 
@@ -81,6 +83,21 @@ export function JobsProvider({ children }: { children: ReactNode }) {
             ? `Simulation terminée : ${st.sent || 0} email(s) vérifiés (${st.mxBlocked || 0} MX invalides, ${st.skipped || 0} ignorés).`
             : `${campaignKind} terminée : ${st.sent || 0} envoyé(s), ${st.failed || 0} échec(s), ${st.mxBlocked || 0} MX bloqués.`;
           notify?.('success', message);
+        } else if (kind === 'prepare-ai') {
+          const st = data.stats || {};
+          if (Array.isArray(st.sirens) && st.sirens.length > 0) {
+            setLastBatchAiSirens(st.sirens);
+          }
+          notify?.(
+            'success',
+            `Préparation IA terminée : ${st.icebreakersGenerated || 0} accroche(s) et ${st.coverLettersGenerated || 0} lettre(s) PDF générée(s).`
+          );
+        } else if (kind === 'france-travail' || kind === 'bodacc' || kind === 'lba') {
+          const st = data.stats || {};
+          notify?.(
+            'success',
+            st.message || `Import terminé : ${st.companiesSaved || 0} entreprise(s) ajoutée(s).`
+          );
         } else {
           notify?.(
             'success',
@@ -132,6 +149,100 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         setProgress(null);
         notify?.('error', err instanceof Error ? err.message : 'Impossible de démarrer la collecte.');
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
+  const startFranceTravail = useCallback(
+    async (payload: { codePostal: string; radiusKm: number; keywords?: string; limit?: number }) => {
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'geo', percent: 0 });
+      try {
+        const { jobId } = await jobService.startFranceTravailJob(payload);
+        attachJobStream(jobId, 'france-travail');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de lancer la collecte France Travail.'
+        );
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
+  const startBodacc = useCallback(
+    async (payload: { codePostal: string; days?: number; limit?: number; companiesOnly?: boolean }) => {
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'geo', percent: 0 });
+      try {
+        const { jobId } = await jobService.startBodaccJob(payload);
+        attachJobStream(jobId, 'bodacc');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de lancer la collecte BODACC.'
+        );
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
+  const startLba = useCallback(
+    async (payload: { codePostal: string; radiusKm: number; romes?: string }) => {
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'geo', percent: 0 });
+      try {
+        const { jobId } = await jobService.startLbaJob(payload);
+        attachJobStream(jobId, 'lba');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de lancer la collecte La Bonne Alternance.'
+        );
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
+  const startBatchAi = useCallback(
+    async (payload: {
+      sirens: string[];
+      generateIcebreaker?: boolean;
+      generateCoverLetter?: boolean;
+      overwriteExisting?: boolean;
+    }) => {
+      if (payload.sirens.length === 0) return;
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'prepare-ai', done: 0, total: payload.sirens.length, percent: 0 });
+      try {
+        const { jobId } = await jobService.startBatchAiJob(payload);
+        attachJobStream(jobId, 'prepare-ai');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de démarrer la préparation IA par lot.'
+        );
       }
     },
     [activeJobId, attachJobStream, notify]
@@ -220,7 +331,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       completedJobsVersion,
       lastDryRunPreviews,
       clearDryRunPreviews,
+      lastBatchAiSirens,
+      clearBatchAiSirens,
       startCollect,
+      startFranceTravail,
+      startBodacc,
+      startLba,
+      startBatchAi,
       startEnrich,
       startCampaign,
       cancelActiveJob,
@@ -234,7 +351,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       completedJobsVersion,
       lastDryRunPreviews,
       clearDryRunPreviews,
+      lastBatchAiSirens,
+      clearBatchAiSirens,
       startCollect,
+      startFranceTravail,
+      startBodacc,
+      startLba,
+      startBatchAi,
       startEnrich,
       startCampaign,
       cancelActiveJob,

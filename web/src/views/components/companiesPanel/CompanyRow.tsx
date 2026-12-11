@@ -72,8 +72,22 @@ export const CompanyRow = memo(function CompanyRow({
           {row.email && (
             <span
               className={`mx-dot ${getMxDotClass(row.mx_valid)}`}
-              title={getMxDotTitle(row.mx_valid)}
+              title={(() => {
+                if (row.email_verification_status === 'verified') return 'Boîte confirmée SMTP (250 OK)';
+                if (row.email_verification_status === 'catch_all') return 'Domaine Catch-All (accepte tout)';
+                if (row.email_verification_status === 'invalid') return 'Boîte rejetée ou MX invalide';
+                return getMxDotTitle(row.mx_valid);
+              })()}
             />
+          )}
+          {row.email && row.email_trust_grade && (
+            <span
+              className={`badge ${row.email_trust_grade === 'D' ? 'badge-danger' : 'badge-sector'}`}
+              style={{ fontSize: '0.66rem', padding: '0.05rem 0.32rem' }}
+              title={`Fiabilité email : ${row.email_trust_grade} (${row.email_trust_score || 0}/100 · ${row.email_verification_status || 'mx'})`}
+            >
+              {row.email_trust_grade}
+            </span>
           )}
           <input
             className="inline-input"
@@ -124,6 +138,14 @@ export const CompanyRow = memo(function CompanyRow({
               }
             >
               Recrute
+            </span>
+          )}
+          {row.ats_provider && (
+            <span
+              className="badge badge-a"
+              title={`Portail recrutement ATS détecté : ${row.ats_provider}`}
+            >
+              ATS · {row.ats_provider}
             </span>
           )}
         </div>

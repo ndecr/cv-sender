@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Select, { type SingleValue, type StylesConfig } from 'react-select';
 import type { SelectOption } from '../../../utils/types';
 import './AppSelect.scss';
@@ -91,6 +91,15 @@ export function AppSelect<T extends string = string>({
   isSearchable = false,
   placeholder,
 }: AppSelectProps<T>) {
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const dialogAncestor = wrapperRef.current?.closest('dialog');
+    setPortalTarget(dialogAncestor instanceof HTMLElement ? dialogAncestor : document.body);
+  }, []);
+
   const selectedOption = useMemo(
     () => options.find((o) => o.value === value) || null,
     [options, value]
@@ -192,20 +201,23 @@ export function AppSelect<T extends string = string>({
   }, [variant, size, statusTone, minWidth]);
 
   return (
-    <Select<SelectOption<T>, false>
-      aria-label={ariaLabel}
-      options={options}
-      value={selectedOption}
-      onChange={(opt: SingleValue<SelectOption<T>>) => {
-        if (opt) onChange(opt.value);
-      }}
-      styles={customStyles}
-      components={NO_INDICATOR_SEPARATOR}
-      isSearchable={isSearchable}
-      placeholder={placeholder}
-      menuPortalTarget={typeof document !== 'undefined' ? document.body : null}
-      menuPosition="fixed"
-      menuPlacement="auto"
-    />
+    <div ref={wrapperRef}>
+      <Select<SelectOption<T>, false>
+        aria-label={ariaLabel}
+        options={options}
+        value={selectedOption}
+        onChange={(opt: SingleValue<SelectOption<T>>) => {
+          if (opt) onChange(opt.value);
+        }}
+        styles={customStyles}
+        components={NO_INDICATOR_SEPARATOR}
+        isSearchable={isSearchable}
+        placeholder={placeholder}
+        noOptionsMessage={() => 'Aucune option disponible'}
+        menuPortalTarget={portalTarget}
+        menuPosition="fixed"
+        menuPlacement="auto"
+      />
+    </div>
   );
 }

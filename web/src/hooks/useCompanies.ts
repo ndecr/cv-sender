@@ -80,7 +80,13 @@ export function useCompanies() {
     progress,
     logs,
     completedJobsVersion,
+    lastBatchAiSirens,
+    clearBatchAiSirens,
     startCollect,
+    startFranceTravail,
+    startBodacc,
+    startLba,
+    startBatchAi,
     startEnrich,
     cancelActiveJob,
   } = useJobs();
@@ -523,6 +529,61 @@ export function useCompanies() {
     [replaceSelection, setActiveTab]
   );
 
+  const handleStartFranceTravail = useCallback(
+    (keywords: string) => {
+      void startFranceTravail({
+        codePostal: settings.codePostal,
+        radiusKm: settings.radiusKm,
+        keywords: keywords.trim() || settings.poste.trim(),
+        limit: Math.min(150, settings.limit || 50),
+      });
+    },
+    [startFranceTravail, settings.codePostal, settings.radiusKm, settings.poste, settings.limit]
+  );
+
+  const handleStartBodacc = useCallback(
+    (days = 90) => {
+      void startBodacc({
+        codePostal: settings.codePostal,
+        days,
+        limit: Math.min(100, settings.limit || 60),
+        companiesOnly: true,
+      });
+    },
+    [startBodacc, settings.codePostal, settings.limit]
+  );
+
+  const handleStartLba = useCallback(
+    (romes: string) => {
+      void startLba({
+        codePostal: settings.codePostal,
+        radiusKm: settings.radiusKm,
+        romes: romes.trim(),
+      });
+    },
+    [startLba, settings.codePostal, settings.radiusKm]
+  );
+
+  const handleStartBatchAi = useCallback(
+    (sirens: string[]) => {
+      if (sirens.length === 0) return;
+      void startBatchAi({
+        sirens,
+        generateIcebreaker: true,
+        generateCoverLetter: true,
+        overwriteExisting: false,
+      });
+    },
+    [startBatchAi]
+  );
+
+  const isCollectTabJob =
+    activeJobType === 'collect' ||
+    activeJobType === 'france-travail' ||
+    activeJobType === 'bodacc' ||
+    activeJobType === 'lba' ||
+    activeJobType === 'prepare-ai';
+
   const selectedCompaniesOnPage = useMemo(
     () => companies.filter((c) => enrichModalSirens?.includes(c.siren)),
     [companies, enrichModalSirens]
@@ -553,11 +614,13 @@ export function useCompanies() {
     loading,
     selectingAllFiltered,
     selectedSirens,
-    isRunning: activeJobType === 'collect',
-    isCancelling: activeJobType === 'collect' && isCancelling,
+    isRunning: isCollectTabJob,
+    isCancelling: isCollectTabJob && isCancelling,
     hasActiveFilters,
-    progress: activeJobType === 'collect' ? progress : null,
-    logs: activeJobType === 'collect' ? logs : [],
+    progress: isCollectTabJob ? progress : null,
+    logs: isCollectTabJob ? logs : [],
+    lastBatchAiSirens,
+    clearBatchAiSirens,
     drawerCompany,
     setDrawerCompany,
     addModalOpen,
@@ -595,5 +658,9 @@ export function useCompanies() {
     handleDownloadExport,
     handleConfirmEnrich,
     handleOpenInMailer,
+    handleStartFranceTravail,
+    handleStartBodacc,
+    handleStartLba,
+    handleStartBatchAi,
   };
 }

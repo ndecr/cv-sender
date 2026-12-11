@@ -25,6 +25,9 @@ export interface KeysFormState {
   HUNTER_API_KEY: string;
   BRAVE_SEARCH_API_KEY: string;
   GOOGLE_PLACES_API_KEY: string;
+  FRANCE_TRAVAIL_CLIENT_ID: string;
+  FRANCE_TRAVAIL_CLIENT_SECRET: string;
+  LBA_API_KEY: string;
 }
 
 export interface LlmFormState {
@@ -85,6 +88,9 @@ export function useConfigForm() {
     HUNTER_API_KEY: '',
     BRAVE_SEARCH_API_KEY: '',
     GOOGLE_PLACES_API_KEY: '',
+    FRANCE_TRAVAIL_CLIENT_ID: '',
+    FRANCE_TRAVAIL_CLIENT_SECRET: '',
+    LBA_API_KEY: '',
   });
   const [llmForm, setLlmForm] = useState<LlmFormState>({
     LLM_PROVIDER: 'auto',
@@ -236,6 +242,9 @@ export function useConfigForm() {
           HUNTER_API_KEY: keysForm.HUNTER_API_KEY,
           BRAVE_SEARCH_API_KEY: keysForm.BRAVE_SEARCH_API_KEY,
           GOOGLE_PLACES_API_KEY: keysForm.GOOGLE_PLACES_API_KEY,
+          FRANCE_TRAVAIL_CLIENT_ID: keysForm.FRANCE_TRAVAIL_CLIENT_ID,
+          FRANCE_TRAVAIL_CLIENT_SECRET: keysForm.FRANCE_TRAVAIL_CLIENT_SECRET,
+          LBA_API_KEY: keysForm.LBA_API_KEY,
           DATABASE_URL: localEnvForm.DATABASE_URL,
           API_PORT: localEnvForm.API_PORT,
           DEFAULT_POSTAL_CODE: localEnvForm.DEFAULT_POSTAL_CODE,
@@ -250,6 +259,9 @@ export function useConfigForm() {
           HUNTER_API_KEY: '',
           BRAVE_SEARCH_API_KEY: '',
           GOOGLE_PLACES_API_KEY: '',
+          FRANCE_TRAVAIL_CLIENT_ID: '',
+          FRANCE_TRAVAIL_CLIENT_SECRET: '',
+          LBA_API_KEY: '',
         });
         await Promise.all([refreshConfig(), refreshAttachments()]);
         notify('success', 'Clés API et variables .env mises à jour à chaud.');
@@ -563,14 +575,21 @@ export function useConfigForm() {
   const handleDeleteAttachment = useCallback(
     async (filename: string) => {
       try {
-        const nextAttachments = await mailerService.deleteAttachment(filename);
-        setAttachments(nextAttachments);
+        const res = await mailerService.deleteAttachment(filename);
+        setAttachments(res.attachments);
+        if (res.profile) {
+          setProfileDraft(res.profile);
+          setProfileAndQuota(
+            res.profile,
+            dailyQuota || { sentToday: 0, dailyLimit: res.profile.dailyLimit }
+          );
+        }
         notify('success', `Pièce jointe supprimée : ${filename}`);
       } catch (err) {
         notify('error', err instanceof Error ? err.message : 'Erreur suppression.');
       }
     },
-    [setAttachments, notify]
+    [setAttachments, setProfileAndQuota, dailyQuota, notify]
   );
 
   const handleDeleteRun = useCallback(

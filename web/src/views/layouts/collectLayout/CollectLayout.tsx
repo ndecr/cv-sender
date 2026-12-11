@@ -1,6 +1,8 @@
-import { useCompanies } from '../../../hooks';
+import { useEffect } from 'react';
+import { useBatchAiReview, useCompanies } from '../../../hooks';
 import {
   AddCompanyModal,
+  BatchAiReviewModal,
   CompaniesPanel,
   CompanyDrawer,
   EnrichModal,
@@ -11,6 +13,14 @@ import './CollectLayout.scss';
 
 export function CollectLayout() {
   const state = useCompanies();
+  const aiReview = useBatchAiReview();
+
+  useEffect(() => {
+    if (state.lastBatchAiSirens.length > 0) {
+      void aiReview.openReviewForSirens(state.lastBatchAiSirens);
+      state.clearBatchAiSirens();
+    }
+  }, [state.lastBatchAiSirens, state.clearBatchAiSirens, aiReview.openReviewForSirens]);
 
   return (
     <>
@@ -23,6 +33,9 @@ export function CollectLayout() {
             onChange={state.setSettings}
             onApplyPreset={state.handleApplyPreset}
             onStart={state.handleStartCollect}
+            onStartFranceTravail={state.handleStartFranceTravail}
+            onStartBodacc={state.handleStartBodacc}
+            onStartLba={state.handleStartLba}
           />
         ) : (
           <div className="panel settings-panel" style={{ padding: '1.25rem' }}>
@@ -78,6 +91,8 @@ export function CollectLayout() {
           onOpenImportCsv={() => state.setImportCsvOpen(true)}
           onCancel={state.handleCancelJob}
           onEnrichSelected={state.setEnrichModalSirens}
+          onPrepareAiSelected={state.handleStartBatchAi}
+          onReviewAiSelected={(sirens) => void aiReview.openReviewForSirens(sirens)}
           onOpenInMailer={state.handleOpenInMailer}
           onDeleteSelected={state.handleDeleteSelected}
           onDownloadExport={state.handleDownloadExport}
@@ -105,6 +120,16 @@ export function CollectLayout() {
         defaultPoste={state.profile?.defaultPoste || 'Développeur Full-Stack'}
         onClose={() => state.setImportCsvOpen(false)}
         onImport={state.handleImportCsv}
+      />
+
+      <BatchAiReviewModal
+        open={aiReview.open}
+        loading={aiReview.loading}
+        saving={aiReview.saving}
+        items={aiReview.items}
+        onClose={aiReview.closeReview}
+        onSaveItem={aiReview.saveReviewItem}
+        getPdfUrl={aiReview.getPdfUrl}
       />
 
       {state.config && (

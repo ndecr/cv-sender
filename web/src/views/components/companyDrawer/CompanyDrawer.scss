@@ -28,3 +28,87 @@ dialog.app-drawer {
   flex-wrap: wrap;
   font-size: 0.82rem;
 }
+
+.crm-offers-box {
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid var(--brand);
+  background: var(--brand-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.crm-offer-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.crm-timeline-box {
+  padding: 0.75rem 0.85rem;
+  border-radius: 8px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.crm-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.crm-add-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.crm-add-input {
+  flex: 1;
+}
+
+.crm-timeline-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.crm-timeline-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.5rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.crm-timeline-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.crm-del-btn {
+  margin-left: auto;
+  color: var(--danger);
+}
+
+.crm-timeline-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.crm-timeline-content {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  line-height: 1.4;
+}

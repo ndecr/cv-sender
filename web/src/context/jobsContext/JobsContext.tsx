@@ -18,7 +18,32 @@ export interface JobsContextValue {
   completedJobsVersion: number;
   lastDryRunPreviews: DryRunPreviewItem[];
   clearDryRunPreviews: () => void;
+  lastBatchAiSirens: string[];
+  clearBatchAiSirens: () => void;
   startCollect: (settings: SearchSettings) => Promise<void>;
+  startFranceTravail: (payload: {
+    codePostal: string;
+    radiusKm: number;
+    keywords?: string;
+    limit?: number;
+  }) => Promise<void>;
+  startBodacc: (payload: {
+    codePostal: string;
+    days?: number;
+    limit?: number;
+    companiesOnly?: boolean;
+  }) => Promise<void>;
+  startLba: (payload: {
+    codePostal: string;
+    radiusKm: number;
+    romes?: string;
+  }) => Promise<void>;
+  startBatchAi: (payload: {
+    sirens: string[];
+    generateIcebreaker?: boolean;
+    generateCoverLetter?: boolean;
+    overwriteExisting?: boolean;
+  }) => Promise<void>;
   startEnrich: (sirens: string[], options: EnrichRunOptions) => Promise<void>;
   startCampaign: (params: StartCampaignParams) => Promise<void>;
   cancelActiveJob: () => Promise<void>;

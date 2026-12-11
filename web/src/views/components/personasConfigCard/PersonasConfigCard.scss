@@ -1,0 +1,56 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.personas-config-card .personas-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.personas-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.65rem;
+}
+
+.persona-row {
+  @include mixins.subtle-box;
+  @include mixins.flex-between(0.75rem);
+  padding: 0.6rem 0.75rem;
+  flex-wrap: wrap;
+}
+
+.persona-row-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.persona-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.persona-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+}
+
+.persona-cv-picker {
+  margin-top: 0.3rem;
+}
+
+.persona-create-box {
+  @include mixins.subtle-box;
+  margin-top: 0.85rem;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.persona-create-actions {
+  display: flex;
+  justify-content: flex-end;
+}

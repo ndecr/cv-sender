@@ -13,7 +13,11 @@ import { HttpError } from '../../middleware/index.js';
 import { resolvePostalCodeAndCommunes } from '../companies/geoService.js';
 import { fetchEntreprisesInRadius } from '../companies/entreprisesService.js';
 import { buildCollectFiltersFromBody } from '../companies/companyService.js';
+import { collectBodaccCompanies } from '../companies/bodaccService.js';
+import { collectFranceTravailOffers } from '../companies/franceTravailService.js';
+import { collectLbaCompanies } from '../companies/lbaService.js';
 import { enrichEntreprises } from '../enrichment/enricherService.js';
+import { runBatchAiPreparation } from '../mailer/batchAiService.js';
 import { runMailerCampaign } from '../mailer/mailerService.js';
 
 const jobs = new Map();
@@ -459,4 +463,152 @@ export function cancelJobById(jobId) {
     job.controller.abort();
   }
   return { ok: true, status: job.status };
+}
+
+export function launchFranceTravailJob(params = {}) {
+  const cp = String(params.codePostal || '').trim();
+  if (!/^\d{5}$/.test(cp)) {
+    throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
+  }
+
+  const job = createJobRecord('france-travail', 'geo', { percent: 0 });
+  const pushLog = createLogPusher(job, 200);
+
+  void (async () => {
+    try {
+      const result = await collectFranceTravailOffers({
+        codePostal: cp,
+        radiusKm: params.radiusKm,
+        keywords: params.keywords,
+        limit: params.limit,
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = result;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats: result, run: result.run });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
+  return { jobId: job.id };
+}
+
+export function launchBatchAiJob(params = {}) {
+  const sirens = Array.isArray(params.sirens) ? params.sirens.filter(Boolean) : [];
+  if (sirens.length === 0) {
+    throw new HttpError(400, 'Sélectionnez au moins une entreprise pour la préparation IA par lot.');
+  }
+
+  const job = createJobRecord('prepare-ai', 'prepare-ai', { done: 0, total: sirens.length, percent: 0 });
+  const pushLog = createLogPusher(job, 250);
+
+  void (async () => {
+    try {
+      const stats = await runBatchAiPreparation({
+        sirens,
+        generateIcebreaker: params.generateIcebreaker !== false,
+        generateCoverLetter: params.generateCoverLetter !== false,
+        overwriteExisting: Boolean(params.overwriteExisting),
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = stats;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
+  return { jobId: job.id };
+}
+
+
+export function launchBodaccJob(params = {}) {
+  const cp = String(params.codePostal || '').trim();
+  if (!/^\d{5}$/.test(cp)) {
+    throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
+  }
+
+  const job = createJobRecord('bodacc', 'geo', { percent: 0 });
+  const pushLog = createLogPusher(job, 200);
+
+  void (async () => {
+    try {
+      const result = await collectBodaccCompanies({
+        codePostal: cp,
+        days: params.days,
+        limit: params.limit,
+        companiesOnly: params.companiesOnly !== false,
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = result;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats: result, run: result.run });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
+  return { jobId: job.id };
+}
+
+export function launchLbaJob(params = {}) {
+  const cp = String(params.codePostal || '').trim();
+  if (!/^\d{5}$/.test(cp)) {
+    throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
+  }
+
+  const job = createJobRecord('lba', 'geo', { percent: 0 });
+  const pushLog = createLogPusher(job, 200);
+
+  void (async () => {
+    try {
+      const result = await collectLbaCompanies({
+        codePostal: cp,
+        radiusKm: params.radiusKm,
+        romes: params.romes,
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = result;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats: result, run: result.run });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
+  return { jobId: job.id };
 }

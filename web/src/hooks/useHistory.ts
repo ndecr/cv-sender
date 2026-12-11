@@ -50,8 +50,16 @@ export function useHistory() {
   const [pagination, setPagination] = useState<PaginationMeta>(EMPTY_PAGINATION);
   const [stats, setStats] = useState<EmailLogsStats>(EMPTY_STATS);
   const [followupReadySirens, setFollowupReadySirens] = useState<string[]>([]);
+  const [followupStep1Sirens, setFollowupStep1Sirens] = useState<string[]>([]);
+  const [followupStep2Sirens, setFollowupStep2Sirens] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [syncingImap, setSyncingImap] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [detailLog, setDetailLog] = useState<EmailLogEntry | null>(null);
+  const [detailAttachments, setDetailAttachments] = useState<
+    Array<{ filename: string; size: number; url: string }>
+  >([]);
 
   const fetchLogsPage = useCallback(
     async (signal?: AbortSignal) => {
@@ -73,6 +81,8 @@ export function useHistory() {
         }
         setStats(res.stats);
         setFollowupReadySirens(res.followupReadySirens);
+        setFollowupStep1Sirens(res.followupStep1Sirens || []);
+        setFollowupStep2Sirens(res.followupStep2Sirens || []);
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         notify('error', err instanceof Error ? err.message : 'Erreur chargement historique.');
@@ -199,6 +209,30 @@ export function useHistory() {
     }
   }, [fetchLogsPage, refreshConfig, notify]);
 
+  const handleOpenLogDetail = useCallback(
+    async (id: number) => {
+      setDetailOpen(true);
+      setLoadingDetail(true);
+      setDetailLog(null);
+      setDetailAttachments([]);
+      try {
+        const res = await mailerService.getEmailLogDetail(id);
+        setDetailLog(res.log);
+        setDetailAttachments(res.archivedAttachments || []);
+      } catch (err) {
+        notify('error', err instanceof Error ? err.message : 'Impossible de charger l’archive.');
+        setDetailOpen(false);
+      } finally {
+        setLoadingDetail(false);
+      }
+    },
+    [notify]
+  );
+
+  const handleCloseLogDetail = useCallback(() => {
+    setDetailOpen(false);
+  }, []);
+
   return {
     searchInput,
     statusFilter,
@@ -209,6 +243,8 @@ export function useHistory() {
     pagination,
     stats,
     followupReadySirens,
+    followupStep1Sirens,
+    followupStep2Sirens,
     loading,
     syncingImap,
     imapConfigured: Boolean(config?.imap?.configured),
@@ -228,5 +264,11 @@ export function useHistory() {
     handleDeleteLog,
     handlePurgeFailedLogs,
     handleSyncImap,
+    detailOpen,
+    loadingDetail,
+    detailLog,
+    detailAttachments,
+    handleOpenLogDetail,
+    handleCloseLogDetail,
   };
 }

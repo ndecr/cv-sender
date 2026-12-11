@@ -1,5 +1,7 @@
-import { useMailer } from '../../../hooks';
+import { useEffect } from 'react';
+import { useBatchAiReview, useDeliverability, useMailer, usePersonas } from '../../../hooks';
 import {
+  BatchAiReviewModal,
   CampaignControlCard,
   DryRunModal,
   MailerQueueCard,
@@ -9,6 +11,37 @@ import './MailerLayout.scss';
 
 export function MailerLayout() {
   const m = useMailer();
+  const deliv = useDeliverability();
+  const personas = usePersonas();
+  const aiReview = useBatchAiReview();
+
+  useEffect(() => {
+    if (m.lastBatchAiSirens.length > 0) {
+      void aiReview.openReviewForSirens(m.lastBatchAiSirens);
+      m.clearBatchAiSirens();
+    }
+  }, [m.lastBatchAiSirens, m.clearBatchAiSirens, aiReview.openReviewForSirens]);
+
+  const handleCheckSpam = () => {
+    if (!m.tplDraft) return;
+    const atts =
+      m.tplDraft.attachments.length > 0
+        ? m.tplDraft.attachments
+        : [...m.checkedGlobalAttachments];
+    void deliv.runSpamCheck({
+      subject: m.tplDraft.subject,
+      message: m.tplDraft.message,
+      signature: m.tplDraft.signature,
+      attachments: atts,
+    });
+  };
+
+  const handleReviewQueueAi = async () => {
+    const sirens = await m.resolveTargetSirens();
+    if (sirens.length > 0) {
+      void aiReview.openReviewForSirens(sirens.slice(0, 40));
+    }
+  };
 
   return (
     <div className="mailer-grid">
@@ -36,6 +69,9 @@ export function MailerLayout() {
         onToggleAttachment={m.toggleAttachmentOnTemplate}
         onToggleGlobalAttachment={m.toggleGlobalAttachment}
         onInsertVariable={m.insertVariable}
+        spamReport={deliv.spamReport}
+        checkingSpam={deliv.checkingSpam}
+        onCheckSpam={handleCheckSpam}
       />
 
       <div className="mailer-right-col">
@@ -73,6 +109,18 @@ export function MailerLayout() {
           progress={m.progress}
           logs={m.logs}
           preview={m.preview}
+          previewCompany={m.previewCompany}
+          previewCoverLetterPdfUrl={
+            m.previewCompany ? m.getPreviewCoverLetterPdfUrl(m.previewCompany.siren) : ''
+          }
+          generatingPreviewLetter={m.generatingPreviewLetter}
+          onGeneratePreviewLetter={() => void m.handleGeneratePreviewCoverLetter()}
+          onReviewPreviewLetter={(siren) => void aiReview.openReviewForSirens([siren])}
+          onPrepareQueueAi={() => void m.handlePrepareQueueAi()}
+          onReviewQueueAi={() => void handleReviewQueueAi()}
+          personas={personas.personas}
+          activePersonaId={personas.activePersonaId}
+          onSwitchPersona={(id) => void personas.activatePersona(id)}
           checkedGlobalAttachments={m.checkedGlobalAttachments}
           onCancelCampaign={m.handleCancelCampaign}
           onVerifyQueueMx={m.handleVerifyQueueMx}
@@ -106,6 +154,16 @@ export function MailerLayout() {
         profile={m.profile}
         onClose={m.clearDryRunPreviews}
         onLaunchRealSend={() => void m.handleLaunchCampaign(false)}
+      />
+
+      <BatchAiReviewModal
+        open={aiReview.open}
+        loading={aiReview.loading}
+        saving={aiReview.saving}
+        items={aiReview.items}
+        onClose={aiReview.closeReview}
+        onSaveItem={aiReview.saveReviewItem}
+        getPdfUrl={aiReview.getPdfUrl}
       />
     </div>
   );

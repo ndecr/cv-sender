@@ -175,6 +175,108 @@ export function EnvKeysConfigCard({
             </div>
           </div>
 
+          <div className="field-grid">
+            <div className="field">
+              <label htmlFor="k-ft-id">
+                <span>France Travail Client ID (offres gratuites)</span>
+                {envInfo?.FRANCE_TRAVAIL_CLIENT_ID_SET && (
+                  <span className="field-hint">{envInfo.FRANCE_TRAVAIL_CLIENT_ID_MASKED}</span>
+                )}
+              </label>
+              <div className="secret-row">
+                <input
+                  id="k-ft-id"
+                  name="secret_ft_id"
+                  autoComplete="new-password"
+                  className="input"
+                  type="password"
+                  placeholder={envInfo?.FRANCE_TRAVAIL_CLIENT_ID_SET ? 'Configurée' : 'francetravail.io'}
+                  value={keysForm.FRANCE_TRAVAIL_CLIENT_ID}
+                  onChange={(e) =>
+                    setKeysForm({ ...keysForm, FRANCE_TRAVAIL_CLIENT_ID: e.target.value })
+                  }
+                />
+                {envInfo?.FRANCE_TRAVAIL_CLIENT_ID_SET && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => onClearSecret('FRANCE_TRAVAIL_CLIENT_ID')}
+                    title="Effacer Client ID"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="k-ft-secret">
+                <span>France Travail Client Secret</span>
+                {envInfo?.FRANCE_TRAVAIL_CLIENT_SECRET_SET && (
+                  <span className="field-hint">{envInfo.FRANCE_TRAVAIL_CLIENT_SECRET_MASKED}</span>
+                )}
+              </label>
+              <div className="secret-row">
+                <input
+                  id="k-ft-secret"
+                  name="secret_ft_secret"
+                  autoComplete="new-password"
+                  className="input"
+                  type="password"
+                  placeholder={envInfo?.FRANCE_TRAVAIL_CLIENT_SECRET_SET ? 'Configurée' : 'Secret OAuth2'}
+                  value={keysForm.FRANCE_TRAVAIL_CLIENT_SECRET}
+                  onChange={(e) =>
+                    setKeysForm({ ...keysForm, FRANCE_TRAVAIL_CLIENT_SECRET: e.target.value })
+                  }
+                />
+                {envInfo?.FRANCE_TRAVAIL_CLIENT_SECRET_SET && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => onClearSecret('FRANCE_TRAVAIL_CLIENT_SECRET')}
+                    title="Effacer Client Secret"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="k-lba">
+              <span>La Bonne Alternance API Key (gratuit · api.apprentissage.beta.gouv.fr)</span>
+              {envInfo?.LBA_API_KEY_SET && (
+                <span className="field-hint">{envInfo.LBA_API_KEY_MASKED}</span>
+              )}
+            </label>
+            <div className="secret-row">
+              <input
+                id="k-lba"
+                name="secret_lba_key"
+                autoComplete="new-password"
+                className="input"
+                type="password"
+                placeholder={
+                  envInfo?.LBA_API_KEY_SET
+                    ? 'Laisser vide pour conserver la clé actuelle'
+                    : 'Clé Bearer gratuite LBA'
+                }
+                value={keysForm.LBA_API_KEY}
+                onChange={(e) => setKeysForm({ ...keysForm, LBA_API_KEY: e.target.value })}
+              />
+              {envInfo?.LBA_API_KEY_SET && (
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  onClick={() => onClearSecret('LBA_API_KEY')}
+                  title="Effacer clé LBA"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="field">
             <label htmlFor="k-db">
               <span>

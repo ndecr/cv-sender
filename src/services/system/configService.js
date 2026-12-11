@@ -12,12 +12,16 @@ import {
   getDailySentCount,
   getEmailLogsTotalCount,
   getSenderProfile,
+  listPersonas,
   listSearchRuns,
 } from '../../models/index.js';
 import { getSafeEnvSettings, updateEnvSettings } from '../../utils/index.js';
+import { getFranceTravailStatus } from '../companies/franceTravailService.js';
+import { getLbaStatus } from '../companies/lbaService.js';
 import { getHeadlessBrowserStatus } from '../enrichment/browserScraperService.js';
 import { getHunterAccountCredits, resetHunterCreditsCache } from '../enrichment/domainFinderService.js';
 import { clearLlmCooldowns, getLlmStatus, testLlmConnection } from '../enrichment/llmExtractorService.js';
+import { computeEffectiveDailyLimit } from '../mailer/deliverabilityService.js';
 import { getSmtpConfigStatus, resetSmtpTransporter } from '../mailer/mailerService.js';
 import { getImapConfigStatus } from '../mailer/imapService.js';
 
@@ -54,7 +58,7 @@ export async function buildCreditsPayload() {
 }
 
 export async function getAppConfigPayload() {
-  const [db, runs, credits, sentToday, profile, companyStats, emailLogsCount] = await Promise.all([
+  const [db, runs, credits, sentToday, profile, companyStats, emailLogsCount, personas] = await Promise.all([
     checkDbHealth(),
     listSearchRuns(25),
     buildCreditsPayload(),
@@ -62,7 +66,9 @@ export async function getAppConfigPayload() {
     getSenderProfile(),
     getCompanyStatsSummary(),
     getEmailLogsTotalCount(),
+    listPersonas(),
   ]);
+  const quota = computeEffectiveDailyLimit(profile);
 
   return {
     presets: TARGETING_PRESETS,
@@ -72,12 +78,19 @@ export async function getAppConfigPayload() {
     apiKeys: getApiKeyStatus(),
     credits,
     headlessBrowser: getHeadlessBrowserStatus(),
+    franceTravail: getFranceTravailStatus(),
+    lba: getLbaStatus(),
     smtp: getSmtpConfigStatus(),
     imap: getImapConfigStatus(),
     dailyQuota: {
       sentToday,
-      dailyLimit: profile?.dailyLimit || 35,
+      dailyLimit: quota.effectiveLimit,
+      configuredLimit: quota.configuredLimit,
+      warmupActive: quota.warmupActive,
+      warmupDay: quota.warmupDay,
+      stageLabel: quota.stageLabel,
     },
+    personas,
     defaults: {
       postalCode: (process.env.DEFAULT_POSTAL_CODE || '').trim(),
       radiusKm: Math.max(5, Math.min(150, Number(process.env.DEFAULT_RADIUS_KM) || 30)),

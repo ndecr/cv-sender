@@ -1,0 +1,1 @@
+export { DeliverabilityCard } from './DeliverabilityCard';

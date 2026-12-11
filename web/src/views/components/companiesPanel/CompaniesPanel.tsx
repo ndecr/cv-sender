@@ -3,6 +3,7 @@ import {
   Building2,
   CheckSquare,
   Download,
+  Eye,
   FileSpreadsheet,
   Plus,
   RotateCcw,
@@ -79,6 +80,8 @@ interface CompaniesPanelProps {
   onOpenImportCsv?: () => void;
   onCancel: () => void;
   onEnrichSelected: (sirens: string[]) => void;
+  onPrepareAiSelected?: (sirens: string[]) => void;
+  onReviewAiSelected?: (sirens: string[]) => void;
   onOpenInMailer: (sirens: string[]) => void;
   onDeleteSelected: (sirens: string[]) => void;
   onDownloadExport: (format: 'full-csv' | 'mailer-csv' | 'json') => void;
@@ -132,6 +135,8 @@ export function CompaniesPanel({
   onOpenImportCsv,
   onCancel,
   onEnrichSelected,
+  onPrepareAiSelected,
+  onReviewAiSelected,
   onOpenInMailer,
   onDeleteSelected,
   onDownloadExport,
@@ -194,6 +199,8 @@ export function CompaniesPanel({
                   `Collecte SIRENE (${progress.processedBatches || 0}/${progress.totalBatches || '?'} lots — ${progress.count || 0} entreprises)`}
                 {progress?.phase === 'enrich' &&
                   `Enrichissement (${progress.completed || 0}/${progress.total || '?'} — ${progress.emailsFound || 0} emails, ${progress.hiringTechFound || 0} signaux recrutement)`}
+                {progress?.phase === 'prepare-ai' &&
+                  `Préparation IA par lot (${progress.done || 0}/${progress.total || '?'} — ${progress.message || ''})`}
                 {!progress?.phase && 'Démarrage…'}
               </strong>
               {progress?.currentLabel && (
@@ -393,6 +400,32 @@ export function CompaniesPanel({
                 <Sparkles size={15} aria-hidden="true" />
                 Enrichir ({selectedSirens.size})
               </button>
+
+              {onPrepareAiSelected && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={isRunning || selectedSirens.size === 0}
+                  onClick={() => onPrepareAiSelected([...selectedSirens])}
+                  title="Générer par lot les accroches {{icebreaker}} et lettres de motivation PDF avant envoi"
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  Préparer IA
+                </button>
+              )}
+
+              {onReviewAiSelected && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={isRunning || selectedSirens.size === 0}
+                  onClick={() => onReviewAiSelected([...selectedSirens])}
+                  title="Relire / prévisualiser les accroches et lettres PDF (Précédent / Suivant)"
+                >
+                  <Eye size={14} aria-hidden="true" />
+                  Relire IA
+                </button>
+              )}
 
               <button
                 type="button"

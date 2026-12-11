@@ -6,9 +6,10 @@ import {
   getSenderProfile,
   saveCvParsedProfile,
   saveLinkedinProfileData,
+  savePersonaCvParsed,
   saveSignatureFilename,
 } from '../../models/index.js';
-import { fetchWithRetry } from '../../utils/index.js';
+import { fetchWithRetry, sleep } from '../../utils/index.js';
 import { callLlmWithFallback, resolveActiveLlmProvider } from '../enrichment/llmExtractorService.js';
 import { getAttachmentsDir } from './mailerService.js';
 
@@ -137,9 +138,9 @@ async function structureProfileWithLlm(rawText, sourceLabel, sourceFilename) {
 }
 
 /**
- * Passe 1 : lit le CV PDF dans data/attachments/, extrait les infos une seule fois et les met en cache en BDD.
+ * Lit un CV PDF dans data/attachments/ et le structure via LLM (ou fallback texte brut).
  */
-export async function parseCvAttachment(filename) {
+export async function extractAndStructureCvAttachment(filename) {
   const safeName = path.basename(String(filename || '').trim());
   if (!safeName || !safeName.toLowerCase().endsWith('.pdf')) {
     throw new Error('Sélectionnez un fichier CV au format PDF dans vos pièces jointes.');
@@ -158,7 +159,18 @@ export async function parseCvAttachment(filename) {
   }
 
   const parsed = await structureProfileWithLlm(rawText, `CV PDF (${safeName})`, safeName);
+  return { safeName, parsed };
+}
+
+/**
+ * Passe 1 : lit le CV PDF dans data/attachments/, extrait les infos une seule fois et les met en cache en BDD.
+ */
+export async function parseCvAttachment(filename) {
+  const { safeName, parsed } = await extractAndStructureCvAttachment(filename);
   const profile = await saveCvParsedProfile(safeName, parsed);
+  if (profile?.activePersonaId) {
+    await savePersonaCvParsed(profile.activePersonaId, safeName, parsed);
+  }
   return { profile, parsed };
 }
 
@@ -221,8 +233,116 @@ function normalizeScrapingdogPayload(rawData) {
   };
 }
 
+const SCRAPINGDOG_TIMEOUT_MS = 90000;
+const SCRAPINGDOG_QUEUE_WAIT_MS = 10000;
+const SCRAPINGDOG_MAX_QUEUE_RETRIES = 2;
+
+function hasUsableLinkedinData(data) {
+  return Boolean(
+    data && (data.headline || data.summary || (Array.isArray(data.experiences) && data.experiences.length > 0))
+  );
+}
+
 /**
- * Récupère les infos d'un profil LinkedIn via URL + LINKEDIN_API_TOKEN (Scrapingdog) ou fallback Serper.
+ * Interroge l'API Scrapingdog /profile avec timeout long (90s) et gestion du statut 202 (file d'attente).
+ */
+export async function fetchScrapingdogProfile(slug, token, options = {}) {
+  const timeoutMs = options.timeoutMs ?? SCRAPINGDOG_TIMEOUT_MS;
+  const queueWaitMs = options.queueWaitMs ?? SCRAPINGDOG_QUEUE_WAIT_MS;
+  const maxQueueRetries = options.maxQueueRetries ?? SCRAPINGDOG_MAX_QUEUE_RETRIES;
+  const fetcher = options.fetcher || fetchWithRetry;
+  const endpoint = `https://api.scrapingdog.com/profile?api_key=${encodeURIComponent(token)}&type=profile&id=${encodeURIComponent(slug)}`;
+
+  for (let attempt = 0; attempt <= maxQueueRetries; attempt += 1) {
+    let res;
+    try {
+      res = await fetcher(endpoint, { timeoutMs, retries: 0 });
+    } catch (err) {
+      const isTimeout = err?.name === 'TimeoutError' || /timeout|aborted/i.test(err?.message || '');
+      return {
+        ok: false,
+        reason: isTimeout ? 'timeout' : 'network',
+        message: isTimeout
+          ? `Scrapingdog n’a pas répondu dans le délai imparti (${Math.round(timeoutMs / 1000)} s).`
+          : `Erreur réseau Scrapingdog : ${err?.message || 'inconnue'}`,
+      };
+    }
+
+    if (res.status === 202) {
+      if (attempt < maxQueueRetries) {
+        await sleep(queueWaitMs);
+        continue;
+      }
+      return {
+        ok: false,
+        reason: 'queued',
+        message: 'Scrapingdog a mis le profil en file d’attente (HTTP 202) trop longtemps.',
+      };
+    }
+
+    if (res.status === 403) {
+      const txt = await res.text().catch(() => '');
+      return {
+        ok: false,
+        reason: 'quota',
+        message: `Quota Scrapingdog atteint (HTTP 403 : ${txt.slice(0, 120) || 'crédits épuisés'}).`,
+      };
+    }
+
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      return {
+        ok: false,
+        reason: 'http',
+        message: `API Scrapingdog HTTP ${res.status} : ${txt.slice(0, 140)}`,
+      };
+    }
+
+    const rawData = await res.json().catch(() => null);
+    const normalized = normalizeScrapingdogPayload(rawData);
+    if (!hasUsableLinkedinData(normalized)) {
+      return {
+        ok: false,
+        reason: 'empty',
+        message: 'Scrapingdog a répondu sans données exploitables (profil potentiellement privé).',
+      };
+    }
+    return { ok: true, data: normalized };
+  }
+
+  return { ok: false, reason: 'unknown', message: 'Échec Scrapingdog.' };
+}
+
+async function fetchLinkedinViaSerper(slug, cleanUrl) {
+  const serperKey = (process.env.SERPER_API_KEY || '').trim();
+  if (!serperKey || !slug) return null;
+
+  const res = await fetchWithRetry('https://google.serper.dev/search', {
+    method: 'POST',
+    timeoutMs: 12000,
+    retries: 0,
+    headers: { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: `site:linkedin.com/in/${slug}`, gl: 'fr', hl: 'fr', num: 3 }),
+  });
+  if (!res.ok) return null;
+
+  const json = await res.json();
+  const snippets = (json.organic || [])
+    .map((item) => `${item.title || ''}\n${item.snippet || ''}`)
+    .join('\n\n')
+    .trim();
+  if (snippets.length < 30) return null;
+
+  const parsed = await structureProfileWithLlm(snippets, 'Index public LinkedIn', cleanUrl);
+  const profile = await saveLinkedinProfileData(cleanUrl, {
+    ...parsed,
+    source: 'linkedin-public-search',
+  });
+  return { profile, linkedinData: profile.linkedinData };
+}
+
+/**
+ * Récupère les infos d'un profil LinkedIn via URL + LINKEDIN_API_TOKEN (Scrapingdog) avec fallback Serper.
  */
 export async function syncLinkedinFromUrl(linkedinUrl) {
   const cleanUrl = String(linkedinUrl || '').trim();
@@ -231,54 +351,34 @@ export async function syncLinkedinFromUrl(linkedinUrl) {
   }
 
   const slug = extractLinkedinSlug(cleanUrl);
+  const existingProfile = await getSenderProfile();
+  if (existingProfile?.linkedinUrl !== cleanUrl) {
+    await saveLinkedinProfileData(cleanUrl, existingProfile?.linkedinData || null);
+  }
+
+  let scrapingdogError = '';
   const token = (process.env.LINKEDIN_API_TOKEN || '').trim();
   if (token && slug) {
-    const endpoint = `https://api.scrapingdog.com/profile?api_key=${encodeURIComponent(token)}&type=profile&id=${encodeURIComponent(slug)}`;
-    const res = await fetchWithRetry(endpoint, { timeoutMs: 25000, retries: 0 });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '');
-      throw new Error(`API Scrapingdog LinkedIn HTTP ${res.status} : ${txt.slice(0, 140)}`);
+    const sdResult = await fetchScrapingdogProfile(slug, token);
+    if (sdResult.ok) {
+      const profile = await saveLinkedinProfileData(cleanUrl, sdResult.data);
+      return { profile, linkedinData: profile.linkedinData, message: 'Profil LinkedIn synchronisé via Scrapingdog.' };
     }
-    const rawData = await res.json();
-    const linkedinData = normalizeScrapingdogPayload(rawData);
-    const profile = await saveLinkedinProfileData(cleanUrl, linkedinData);
-    return { profile, linkedinData, message: 'Profil LinkedIn synchronisé via Scrapingdog.' };
+    scrapingdogError = sdResult.message;
   }
 
-  // Fallback gratuit : recherche Serper sur l'URL LinkedIn si disponible
-  const serperKey = (process.env.SERPER_API_KEY || '').trim();
-  if (serperKey && slug) {
-    const res = await fetchWithRetry('https://google.serper.dev/search', {
-      method: 'POST',
-      timeoutMs: 10000,
-      retries: 0,
-      headers: { 'X-API-KEY': serperKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: `site:linkedin.com/in/${slug}`, gl: 'fr', hl: 'fr', num: 3 }),
-    });
-    if (res.ok) {
-      const json = await res.json();
-      const snippets = (json.organic || [])
-        .map((item) => `${item.title || ''}\n${item.snippet || ''}`)
-        .join('\n\n')
-        .trim();
-      if (snippets.length >= 30) {
-        const parsed = await structureProfileWithLlm(snippets, 'Index public LinkedIn', cleanUrl);
-        const profile = await saveLinkedinProfileData(cleanUrl, {
-          ...parsed,
-          source: 'linkedin-public-search',
-        });
-        return {
-          profile,
-          linkedinData: profile.linkedinData,
-          message:
-            'Aperçu public LinkedIn récupéré. Pour un parcours complet, importez votre PDF LinkedIn (« Plus → Enregistrer au format PDF ») ou ajoutez une clé Scrapingdog (LINKEDIN_API_TOKEN).',
-        };
-      }
-    }
+  const serperResult = await fetchLinkedinViaSerper(slug, cleanUrl).catch(() => null);
+  if (serperResult) {
+    const prefix = scrapingdogError ? `${scrapingdogError} Bascule automatique sur l’aperçu public (Serper). ` : '';
+    return {
+      ...serperResult,
+      message: `${prefix}Aperçu public LinkedIn récupéré. Pour un parcours 100 % complet et gratuit, utilisez « Import PDF LinkedIn » (LinkedIn → Plus → Enregistrer au format PDF).`,
+    };
   }
 
+  const detail = scrapingdogError ? `${scrapingdogError} ` : '';
   throw new Error(
-    'LinkedIn bloque l’accès direct sans authentification. Utilisez l’import « PDF LinkedIn » (100 % gratuit via LinkedIn → Plus → Enregistrer au format PDF), ou une clé Scrapingdog (LINKEDIN_API_TOKEN), ou la saisie manuelle.'
+    `${detail}Utilisez le bouton « Import PDF LinkedIn » (100 % gratuit et complet : sur votre profil LinkedIn → Plus → Enregistrer au format PDF) ou la saisie manuelle.`
   );
 }
 

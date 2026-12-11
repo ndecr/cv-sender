@@ -42,3 +42,23 @@ export function cancelJob(req, res) {
   const result = jobService.cancelJobById(req.params.jobId);
   res.status(200).json(result);
 }
+
+export function startFranceTravailJob(req, res) {
+  const result = jobService.launchFranceTravailJob(req.body || {});
+  res.status(202).json(result);
+}
+
+export function startBatchAiJob(req, res) {
+  const result = jobService.launchBatchAiJob(req.body || {});
+  res.status(202).json(result);
+}
+
+export function startBodaccJob(req, res) {
+  const result = jobService.launchBodaccJob(req.body || {});
+  res.status(202).json(result);
+}
+
+export function startLbaJob(req, res) {
+  const result = jobService.launchLbaJob(req.body || {});
+  res.status(202).json(result);
+}

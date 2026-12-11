@@ -267,15 +267,15 @@ export async function renderCoverLetterPdf({
     }
 
     const fullName = `${profile?.firstName || ''} ${profile?.lastName || ''}`.trim() || 'Candidat';
-    const sigY = Math.min(Math.max(doc.y + 14, doc.y + 6), doc.page.height - 108);
+    const sigY = Math.min(doc.y + 14, doc.page.height - 142);
 
-    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111827').text(fullName, marginX, sigY + 14);
+    doc.font('Helvetica-Bold').fontSize(10.5).fillColor('#111827').text(fullName, marginX, sigY + 26);
 
     const signaturePath = getSignatureFilePath(profile?.signatureFilename);
     if (signaturePath) {
       try {
-        doc.image(signaturePath, marginX + contentWidth * 0.48, sigY - 8, {
-          fit: [175, 76],
+        doc.image(signaturePath, marginX + contentWidth * 0.42, sigY - 12, {
+          fit: [245, 112],
           align: 'center',
           valign: 'center',
         });
@@ -298,29 +298,34 @@ export async function generateCoverLetterForCompany(company, profile, { signal =
 
   const candidateBrief = buildCandidateContextText(profile);
   const companyResearch = await researchCompanyForWriting(company, signal);
+  const targetPoste = String(company.poste || profile?.defaultPoste || 'Poste à pourvoir').trim();
   const salutationDefault = company.contact_name
     ? `Bonjour ${company.contact_name},`
     : 'Madame, Monsieur,';
 
   const systemPrompt = [
-    'Tu es un rédacteur expert en candidatures spontanées françaises haut de gamme.',
-    'Rédige une lettre de motivation personnalisée qui tienne STRICTEMENT sur UNE page A4 (~270 à 350 mots au total, 5 à 6 paragraphes fluides).',
-    'RÈGLES STRICTES :',
-    '1. ZÉRO invention : appuie-toi UNIQUEMENT sur les vraies expériences, compétences et entreprises du candidat fournies dans son CV / LinkedIn.',
-    '2. ZÉRO formule creuse ou robotique (« passionné depuis toujours », « leader incontournable », « c’est avec un vif intérêt »).',
-    '3. Structure attendue (exactement dans cet esprit) :',
-    '   - Paragraphe 1 : Ancrage géographique (si pertinent) + raison précise et crédible de postuler chez CETTE entreprise (métier réel, clients, outils ou positionnement repéré dans la recherche).',
-    '   - Paragraphe 2 : Expérience actuelle/principale du candidat et missions concrètes qui résonnent directement avec les besoins de l’entreprise.',
-    '   - Paragraphe 3 : Expériences précédentes renforçant la crédibilité opérationnelle (exemples concrets du CV/LinkedIn).',
-    '   - Paragraphe 4 : Valeur ajoutée / polyvalence / posture professionnelle.',
+    'Tu es un rédacteur senior spécialisé dans les lettres de motivation françaises sobres, crédibles et humaines.',
+    'Rédige une lettre de motivation personnalisée qui tienne STRICTEMENT sur UNE page A4 (240 à 320 mots au total, 5 à 6 paragraphes fluides).',
+    'RÈGLES ABSOLUES (NON NÉGOCIABLES) :',
+    `1. OBJET STRICT : l’objet DOIT cibler exactement le poste visé (« ${targetPoste} ») sans JAMAIS inventer ni accoler un autre titre (interdiction absolue d’ajouter « & Architecte Logiciel », « Senior », « Expert », « Consultant », etc. s’ils ne figurent pas dans « ${targetPoste} »).`,
+    '2. ZÉRO INVENTION DE POSTE OU D’EXPÉRIENCE : n’utilise QUE les intitulés exacts des postes, entreprises et compétences présents dans le CV/LinkedIn fourni. Ne qualifie JAMAIS le candidat d’« architecte », de « consultant » ou d’un autre titre qui n’est pas écrit noir sur blanc dans son CV.',
+    '3. COHÉRENCE TEMPORELLE : ne te contredis jamais sur le poste actuel du candidat entre le début et la fin de la lettre.',
+    '4. STYLE HUMAIN ET SOBRE : bannis totalement le jargon IA et LinkedIn creux (« à l’intersection de », « résonne avec », « irritants utilisateurs », « chaîne de valeur numérique », « écosystème moderne », « enjeux critiques », « posture de partenaire », « passionné depuis toujours », « leader incontournable »). Utilise des phrases simples, directes, concrètes et naturelles.',
+    '5. Structure attendue :',
+    '   - Paragraphe 1 : Ancrage géographique (si pertinent) + raison concrète et crédible de postuler chez CETTE entreprise (métier réel, produits/clients ou secteur repérés dans la recherche).',
+    '   - Paragraphe 2 : Expérience actuelle/principale du candidat (avec son vrai intitulé du CV) et réalisations concrètes en lien avec le poste visé.',
+    '   - Paragraphe 3 : Expérience(s) précédente(s) pertinentes issues du CV renforçant la crédibilité terrain.',
+    '   - Paragraphe 4 : Compétences complémentaires et façon de travailler au quotidien (sans inventer de nouveau titre).',
     '   - Paragraphe 5 : Proposition sobre d’échange mentionnant le nom de l’entreprise.',
     '   - Paragraphe 6 : Formule de politesse française classique (« Je vous prie d’agréer, Madame, Monsieur, l’expression de mes salutations les plus sincères. »).',
-    '4. Réponds UNIQUEMENT en JSON valide :',
-    '{ "subject": "Candidature spontanée – ...", "salutation": "Madame, Monsieur,", "paragraphs": ["p1", "p2", "p3", "p4", "p5", "p6"] }',
+    '6. Réponds UNIQUEMENT en JSON valide :',
+    `{ "subject": "Candidature spontanée – ${targetPoste}", "salutation": "${salutationDefault}", "paragraphs": ["p1", "p2", "p3", "p4", "p5", "p6"] }`,
   ].join('\n');
 
   const userPrompt = [
-    candidateBrief || 'Profil candidat non encore analysé (utilise le poste par défaut du profil).',
+    `Poste visé exact : ${targetPoste}`,
+    '',
+    candidateBrief || 'Profil candidat non encore analysé (utilise le poste visé ci-dessus sans rien inventer).',
     '',
     '=== DOSSIER ENTREPRISE CIBLE ===',
     companyResearch,

@@ -25,6 +25,9 @@ function mapProfileRow(r) {
     cvParsed: r.cv_parsed_json || null,
     linkedinData: r.linkedin_data_json || null,
     signatureFilename: r.signature_filename || '',
+    warmupEnabled: Boolean(r.warmup_enabled),
+    warmupStartDate: r.warmup_start_date ? new Date(r.warmup_start_date).toISOString().slice(0, 10) : null,
+    activePersonaId: r.active_persona_id ? Number(r.active_persona_id) : null,
     updatedAt: r.updated_at,
   };
 }
@@ -54,6 +57,12 @@ export async function saveSenderProfile(data) {
        allow_no_attachments = $15,
        daily_limit = $16,
        stack_keywords = $17,
+       warmup_enabled = $18,
+       warmup_start_date = CASE
+         WHEN $18 = TRUE AND warmup_start_date IS NULL THEN CURRENT_DATE
+         WHEN $18 = FALSE THEN NULL
+         ELSE COALESCE($19::date, warmup_start_date)
+       END,
        updated_at = NOW()
      WHERE id = 1`,
     [
@@ -74,6 +83,8 @@ export async function saveSenderProfile(data) {
       Boolean(data.allowNoAttachments),
       Math.max(1, Math.min(500, Number(data.dailyLimit) || 35)),
       String(data.stackKeywords || '').trim(),
+      Boolean(data.warmupEnabled),
+      data.warmupStartDate || null,
     ]
   );
   return getSenderProfile();
@@ -99,6 +110,28 @@ export async function saveLinkedinProfileData(linkedinUrl, linkedinData) {
        updated_at = NOW()
      WHERE id = 1`,
     [String(linkedinUrl || '').trim(), linkedinData ? JSON.stringify(linkedinData) : null]
+  );
+  return getSenderProfile();
+}
+
+export async function clearDeletedCvReferences(deletedFilename, fallbackFilename = '') {
+  const safeDeleted = String(deletedFilename || '').trim();
+  if (!safeDeleted) return getSenderProfile();
+  await pool.query(
+    `UPDATE sender_profile
+     SET cv_filename = $2,
+         cv_parsed_json = NULL,
+         updated_at = NOW()
+     WHERE id = 1 AND cv_filename = $1`,
+    [safeDeleted, String(fallbackFilename || '').trim()]
+  );
+  await pool.query(
+    `UPDATE candidate_personas
+     SET cv_filename = '',
+         cv_parsed_json = NULL,
+         updated_at = NOW()
+     WHERE cv_filename = $1`,
+    [safeDeleted]
   );
   return getSenderProfile();
 }

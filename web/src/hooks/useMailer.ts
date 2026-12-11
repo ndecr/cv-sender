@@ -38,6 +38,9 @@ export function useMailer() {
     completedJobsVersion,
     lastDryRunPreviews,
     clearDryRunPreviews,
+    lastBatchAiSirens,
+    clearBatchAiSirens,
+    startBatchAi,
     startCampaign,
     cancelActiveJob,
   } = useJobs();
@@ -62,6 +65,8 @@ export function useMailer() {
   const [delayMaxSec, setDelayMaxSec] = useState(Math.round((config?.smtp.delayMaxMs || 12000) / 1000));
   const [forceResend, setForceResend] = useState(false);
   const [checkedGlobalAttachments, setCheckedGlobalAttachments] = useState<Set<string>>(new Set());
+  const [generatingPreviewLetter, setGeneratingPreviewLetter] = useState(false);
+  const [previewPdfVersion, setPreviewPdfVersion] = useState(0);
 
   // Paginated queue filters
   const [queueSearch, setQueueSearch] = useState('');
@@ -431,6 +436,45 @@ export function useMailer() {
     setPreviewCompany(company);
   }, []);
 
+  const handleGeneratePreviewCoverLetter = useCallback(async () => {
+    if (!previewSiren) return;
+    setGeneratingPreviewLetter(true);
+    try {
+      await mailerService.generateCoverLetter(previewSiren);
+      setPreviewPdfVersion((v) => v + 1);
+      setPreviewCompany((prev) => (prev ? { ...prev, has_cover_letter: true } : prev));
+      await fetchQueuePage();
+      notify('success', 'Lettre de motivation PDF générée et prête à prévisualiser.');
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur génération lettre PDF.');
+    } finally {
+      setGeneratingPreviewLetter(false);
+    }
+  }, [previewSiren, fetchQueuePage, notify]);
+
+  const handlePrepareQueueAi = useCallback(async () => {
+    try {
+      const targets = await resolveTargetSirens();
+      if (targets.length === 0) {
+        notify('error', 'Aucune entreprise dans la file pour la préparation IA.');
+        return;
+      }
+      await startBatchAi({
+        sirens: targets,
+        generateIcebreaker: true,
+        generateCoverLetter: true,
+        overwriteExisting: false,
+      });
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Erreur préparation IA.');
+    }
+  }, [resolveTargetSirens, startBatchAi, notify]);
+
+  const getPreviewCoverLetterPdfUrl = useCallback(
+    (siren: string) => mailerService.getCoverLetterPdfUrl(siren, String(previewPdfVersion)),
+    [previewPdfVersion]
+  );
+
   const handleSetQueueSearch = useCallback((value: string) => {
     setQueueSearch(value);
     setPage(1);
@@ -498,12 +542,19 @@ export function useMailer() {
     focusedField,
     setFocusedField,
     fieldRefs,
-    isCampaignRunning: activeJobType === 'mailer',
-    isCancelling: activeJobType === 'mailer' && isCancelling,
-    progress: activeJobType === 'mailer' ? progress : null,
-    logs: activeJobType === 'mailer' ? logs : [],
+    isCampaignRunning: activeJobType === 'mailer' || activeJobType === 'prepare-ai',
+    isCancelling: (activeJobType === 'mailer' || activeJobType === 'prepare-ai') && isCancelling,
+    progress: activeJobType === 'mailer' || activeJobType === 'prepare-ai' ? progress : null,
+    logs: activeJobType === 'mailer' || activeJobType === 'prepare-ai' ? logs : [],
     lastDryRunPreviews,
     clearDryRunPreviews,
+    lastBatchAiSirens,
+    clearBatchAiSirens,
+    generatingPreviewLetter,
+    getPreviewCoverLetterPdfUrl,
+    handleGeneratePreviewCoverLetter,
+    handlePrepareQueueAi,
+    resolveTargetSirens,
     setPage,
     handlePageSizeChange,
     handleSetQueueSearch,

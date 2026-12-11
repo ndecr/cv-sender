@@ -13,7 +13,7 @@ import {
   lookupSerperWebsite,
   probeVerifiedDomain,
 } from './domainFinderService.js';
-import { verifyEmailMx } from '../mailer/mailerService.js';
+import { computeEmailTrustScore, verifyEmailSmtp } from './emailReliabilityService.js';
 import { extractContactsWithLlm, resolveActiveLlmProvider } from './llmExtractorService.js';
 import {
   closeSharedBrowser,
@@ -102,6 +102,10 @@ function applyScrapedContacts(entreprise, scraped, emailBag, sources, sourceLabe
   if (!entreprise.page_recrutement && scraped.jobPageUrl) {
     entreprise.page_recrutement = scraped.jobPageUrl;
   }
+  if (!entreprise.ats_provider && scraped.atsProvider) {
+    entreprise.ats_provider = scraped.atsProvider;
+    sources.add(`ats:${scraped.atsProvider.toLowerCase().replace(/\s+/g, '-')}`);
+  }
   if (!entreprise.linkedin_url && scraped.linkedinUrl) {
     entreprise.linkedin_url = scraped.linkedinUrl;
   }
@@ -125,6 +129,7 @@ async function runWebsiteCrawlStep(
     needEmail: !entreprise.email || (jobMode && !isJobEmail(entreprise.email)),
     needPhone: !entreprise.telephone,
     jobMode,
+    companyName: entreprise.nom_marque || entreprise.raison_sociale || '',
     stackKeywords,
     signal,
   });
@@ -216,8 +221,19 @@ async function runHunterAndMxStep(entreprise, emailBag, sources, { hunterKey, jo
     }
   }
   if (!signal?.aborted && entreprise.email) {
-    const mx = await verifyEmailMx(entreprise.email);
-    entreprise.mx_valid = mx.valid;
+    const check = await verifyEmailSmtp(entreprise.email);
+    entreprise.mx_valid = check.mxValid;
+    entreprise.email_verification_status = check.status;
+    const trust = computeEmailTrustScore({
+      email: entreprise.email,
+      siteWeb: entreprise.site_web,
+      companyName: entreprise.nom_marque || entreprise.raison_sociale,
+      verificationStatus: check.status,
+      mxValid: check.mxValid,
+      sourceContact: [...sources].join('+'),
+    });
+    entreprise.email_trust_score = trust.score;
+    entreprise.email_trust_grade = trust.grade;
   }
 }
 

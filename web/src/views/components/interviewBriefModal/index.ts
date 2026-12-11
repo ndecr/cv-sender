@@ -1,0 +1,1 @@
+export { InterviewBriefModal } from './InterviewBriefModal';

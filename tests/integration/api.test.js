@@ -512,3 +512,144 @@ test('Signature upload/serve/delete, LinkedIn manuel et Lettre de motivation PDF
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('Personas CRUD + Délivrabilité/Anti-Spam + CRM Timeline + .ics + Brief Entretien + Archive Historique + Nettoyage CV supprimé', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+
+  // 1. Personas CRUD & activation
+  const pList1 = await apiJson('/api/mailer/personas');
+  assert.equal(pList1.status, 200);
+  assert.ok(pList1.data.personas.length >= 1);
+
+  const pCreate = await apiJson('/api/mailer/personas', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Tech Lead Node',
+      defaultPoste: 'Tech Lead Full-Stack',
+      stackKeywords: 'node, typescript, postgresql',
+    }),
+  });
+  assert.equal(pCreate.status, 201);
+  const newPersonaId = pCreate.data.persona.id;
+
+  const pAct = await apiJson(`/api/mailer/personas/${newPersonaId}/activate`, { method: 'POST' });
+  assert.equal(pAct.status, 200);
+  assert.equal(pAct.data.profile.defaultPoste, 'Tech Lead Full-Stack');
+
+  const pDel = await apiJson(`/api/mailer/personas/${newPersonaId}`, { method: 'DELETE' });
+  assert.equal(pDel.status, 200);
+
+  // 2. Audit délivrabilité & Anti-spam template
+  const spamRes = await apiJson('/api/mailer/spam-check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      subject: 'Candidature {{poste}} - Alex Martin',
+      message: 'Bonjour, je postule pour le poste de {{poste}} chez {{companyName}}. Voici mon parcours détaillé et mes réalisations récentes en développement web.',
+      signature: 'Cordialement,\nAlex Martin',
+      attachments: [],
+    }),
+  });
+  assert.equal(spamRes.status, 200);
+  assert.equal(spamRes.data.grade, 'A');
+
+  // 3. CRM Timeline + .ics + Brief d'entretien IA (fallback sans clé LLM) + AI Review Queue
+  const listRes = await apiJson('/api/companies?page=1&pageSize=3');
+  const siren = listRes.data.items[0].siren;
+
+  const addAct = await apiJson(`/api/companies/${siren}/activities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'call', title: 'Appel RH', content: 'Très bon échange téléphonique.' }),
+  });
+  assert.equal(addAct.status, 201);
+
+  const listAct = await apiJson(`/api/companies/${siren}/activities`);
+  assert.equal(listAct.status, 200);
+  assert.ok(listAct.data.activities.some((a) => a.id === addAct.data.activity.id));
+
+  const icsRes = await fetch(`${baseUrl}/api/companies/${siren}/calendar.ics`);
+  assert.equal(icsRes.status, 200);
+  const icsText = await icsRes.text();
+  assert.match(icsText, /BEGIN:VCALENDAR/);
+
+  const genBrief = await apiJson(`/api/companies/${siren}/interview-brief/generate`, { method: 'POST' });
+  assert.equal(genBrief.status, 200);
+  assert.ok(genBrief.data.brief.companySummary);
+  assert.ok(Array.isArray(genBrief.data.brief.likelyQuestions));
+
+  const reviewRes = await apiJson('/api/companies/ai-review', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ sirens: [siren] }),
+  });
+  assert.equal(reviewRes.status, 200);
+  assert.equal(reviewRes.data.items.length, 1);
+
+  await apiJson(`/api/companies/${siren}/activities/${addAct.data.activity.id}`, { method: 'DELETE' });
+
+  // 4. Suppression CV nettoie sender_profile.cvFilename (anti-régression "CV introuvable")
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-att-'));
+  const prevAtt = process.env.ATTACHMENTS_DIR;
+  process.env.ATTACHMENTS_DIR = tmpDir;
+  try {
+    const up = await apiJson('/api/mailer/attachments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        filename: 'Old_CV.pdf',
+        base64: Buffer.from('%PDF-1.4 old').toString('base64'),
+      }),
+    });
+    assert.equal(up.status, 201);
+    await apiJson('/api/mailer/attachments/Old_CV.pdf', { method: 'DELETE' });
+    const profRes = await apiJson('/api/mailer/profile');
+    assert.notEqual(profRes.data.profile.cvFilename, 'Old_CV.pdf');
+  } finally {
+    process.env.ATTACHMENTS_DIR = prevAtt ?? '';
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // 5. Détail archive Historique
+  const logsRes = await apiJson('/api/mailer/logs?page=1&pageSize=5');
+  assert.equal(logsRes.status, 200);
+  assert.ok(Array.isArray(logsRes.data.followupStep1Sirens));
+  assert.ok(Array.isArray(logsRes.data.followupStep2Sirens));
+  if (logsRes.data.items.length > 0) {
+    const detail = await apiJson(`/api/mailer/logs/${logsRes.data.items[0].id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.data.log.id, logsRes.data.items[0].id);
+  }
+
+  // 6. Nouveaux endpoints BODACC / LBA (validation code postal) + persistance fiabilité email & ATS
+  const badBodacc = await apiJson('/api/jobs/bodacc', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codePostal: 'abc' }),
+  });
+  assert.equal(badBodacc.status, 400);
+
+  const badLba = await apiJson('/api/jobs/lba', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codePostal: '123' }),
+  });
+  assert.equal(badLba.status, 400);
+
+  const patchTrust = await apiJson(`/api/companies/${siren}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email_verification_status: 'verified',
+      email_trust_score: 95,
+      email_trust_grade: 'A+',
+      ats_provider: 'Welcome to the Jungle',
+    }),
+  });
+  assert.equal(patchTrust.status, 200);
+  assert.equal(patchTrust.data.company.email_trust_grade, 'A+');
+  assert.equal(patchTrust.data.company.ats_provider, 'Welcome to the Jungle');
+});

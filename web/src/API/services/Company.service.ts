@@ -2,16 +2,20 @@ import { apiCalls } from '../APICalls';
 import { CompanyModel, EmailLogModel } from '../models';
 import { buildQueryString } from '../../utils/scripts';
 import type {
+  AiReviewItem,
   AnalyticsDashboard,
   BlacklistEntry,
   BlacklistType,
   CompaniesQueryParams,
   Company,
+  CompanyActivity,
+  CompanyActivityType,
   CompanyStatus,
   CreateManualCompanyPayload,
   CsvImportResult,
   EmailLogEntry,
   FilteredSirensResponse,
+  InterviewBrief,
   PaginatedCompaniesResponse,
 } from '../../utils/types';
 
@@ -187,6 +191,51 @@ export class CompanyService {
 
   public getAnalytics(signal?: AbortSignal): Promise<AnalyticsDashboard> {
     return apiCalls.get<AnalyticsDashboard>('/analytics', signal);
+  }
+
+  public async listActivities(siren: string, signal?: AbortSignal): Promise<CompanyActivity[]> {
+    const res = await apiCalls.get<{ activities: CompanyActivity[] }>(
+      `/companies/${encodeURIComponent(siren)}/activities`,
+      signal
+    );
+    return res.activities || [];
+  }
+
+  public async addActivity(
+    siren: string,
+    payload: { type: CompanyActivityType; title?: string; content: string }
+  ): Promise<CompanyActivity> {
+    const res = await apiCalls.post<{ activity: CompanyActivity }>(
+      `/companies/${encodeURIComponent(siren)}/activities`,
+      payload
+    );
+    return res.activity;
+  }
+
+  public async removeActivity(siren: string, id: number): Promise<void> {
+    await apiCalls.delete(`/companies/${encodeURIComponent(siren)}/activities/${id}`);
+  }
+
+  public getCalendarIcsUrl(siren: string, dateIso?: string): string {
+    const q = dateIso ? `?date=${encodeURIComponent(dateIso)}` : '';
+    return `/api/companies/${encodeURIComponent(siren)}/calendar.ics${q}`;
+  }
+
+  public getInterviewBrief(
+    siren: string
+  ): Promise<{ siren: string; companyName: string; brief: InterviewBrief | null }> {
+    return apiCalls.get(`/companies/${encodeURIComponent(siren)}/interview-brief`);
+  }
+
+  public generateInterviewBrief(
+    siren: string
+  ): Promise<{ siren: string; companyName: string; brief: InterviewBrief }> {
+    return apiCalls.post(`/companies/${encodeURIComponent(siren)}/interview-brief/generate`);
+  }
+
+  public async getAiReviewQueue(sirens: string[]): Promise<AiReviewItem[]> {
+    const res = await apiCalls.post<{ items: AiReviewItem[] }>('/companies/ai-review', { sirens });
+    return res.items || [];
   }
 }
 

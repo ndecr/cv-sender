@@ -1,5 +1,15 @@
 import type { MutableRefObject } from 'react';
-import { FileText, HelpCircle, Plus, Save, Trash2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  HelpCircle,
+  Plus,
+  Save,
+  ShieldAlert,
+  ShieldCheck,
+  Trash2,
+} from 'lucide-react';
 import type { EditableTemplateField } from '../../../hooks';
 import { TEMPLATE_VARIABLES } from '../../../utils/scripts';
 import type {
@@ -8,6 +18,7 @@ import type {
   Company,
   EmailTemplate,
   SenderProfile,
+  SpamCheckReport,
 } from '../../../utils/types';
 import { AppSelect } from '../appSelect';
 import './TemplateEditorCard.scss';
@@ -46,6 +57,9 @@ interface TemplateEditorCardProps {
   onToggleAttachment: (filename: string) => void;
   onToggleGlobalAttachment: (filename: string) => void;
   onInsertVariable: (token: string) => void;
+  spamReport?: SpamCheckReport | null;
+  checkingSpam?: boolean;
+  onCheckSpam?: () => void;
 }
 
 export function TemplateEditorCard({
@@ -72,6 +86,9 @@ export function TemplateEditorCard({
   onToggleAttachment,
   onToggleGlobalAttachment,
   onInsertVariable,
+  spamReport,
+  checkingSpam = false,
+  onCheckSpam,
 }: TemplateEditorCardProps) {
   return (
     <div className="template-editor-col">
@@ -80,6 +97,18 @@ export function TemplateEditorCard({
           <h2 className="section-title">
             <span>Templates par secteur ({templates.length})</span>
             <div className="action-group">
+              {onCheckSpam && tplDraft && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={checkingSpam}
+                  onClick={onCheckSpam}
+                  title="Analyser le score anti-spam de ce template et du poids des pièces jointes"
+                >
+                  <ShieldCheck size={14} />
+                  {checkingSpam ? 'Audit…' : 'Anti-spam'}
+                </button>
+              )}
               <button type="button" className="btn" onClick={onCreateTemplate}>
                 <Plus size={14} />
                 Nouveau
@@ -291,6 +320,32 @@ export function TemplateEditorCard({
                     onChange={(e) => setTplDraft({ ...tplDraft, signature: e.target.value })}
                   />
                 </div>
+
+                {spamReport && (
+                  <div className="spam-report-box">
+                    <div className="spam-report-head">
+                      <strong>Score anti-spam du template</strong>
+                      <span
+                        className={`badge spam-grade spam-grade-${spamReport.grade.toLowerCase()}`}
+                      >
+                        Note {spamReport.grade} · {spamReport.score}/100
+                      </span>
+                    </div>
+                    <div className="spam-checks-list">
+                      {spamReport.checks.map((ck) => (
+                        <div key={ck.id} className={`spam-check-row spam-check-${ck.status}`}>
+                          {ck.status === 'ok' && <CheckCircle2 size={12} />}
+                          {ck.status === 'warn' && <AlertTriangle size={12} />}
+                          {ck.status === 'error' && <ShieldAlert size={12} />}
+                          <span>
+                            {ck.label}
+                            {ck.tip ? ` — ${ck.tip}` : ''}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {attachments.length > 0 && (
                   <div className="field">

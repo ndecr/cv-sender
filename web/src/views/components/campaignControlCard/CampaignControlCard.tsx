@@ -1,5 +1,7 @@
-import { Eye, Send, ShieldCheck, Square } from 'lucide-react';
+import { ExternalLink, Eye, FileText, Flame, Send, ShieldCheck, Sparkles, Square } from 'lucide-react';
 import type {
+  CandidatePersona,
+  Company,
   DailyQuota,
   EmailPreview,
   JobLogEntry,
@@ -7,6 +9,7 @@ import type {
   SenderProfile,
   SmtpStatus,
 } from '../../../utils/types';
+import { AppSelect } from '../appSelect';
 import './CampaignControlCard.scss';
 
 interface CampaignControlCardProps {
@@ -43,6 +46,16 @@ interface CampaignControlCardProps {
   progress: JobProgress | null;
   logs: JobLogEntry[];
   preview: EmailPreview | null;
+  previewCompany?: Company | null;
+  previewCoverLetterPdfUrl?: string;
+  generatingPreviewLetter?: boolean;
+  onGeneratePreviewLetter?: () => void;
+  onReviewPreviewLetter?: (siren: string) => void;
+  onPrepareQueueAi?: () => void;
+  onReviewQueueAi?: () => void;
+  personas?: CandidatePersona[];
+  activePersonaId?: number | null;
+  onSwitchPersona?: (id: number) => void;
   checkedGlobalAttachments: Set<string>;
   onCancelCampaign: () => void;
   onVerifyQueueMx: () => void;
@@ -92,6 +105,16 @@ export function CampaignControlCard({
   progress,
   logs,
   preview,
+  previewCompany,
+  previewCoverLetterPdfUrl,
+  generatingPreviewLetter = false,
+  onGeneratePreviewLetter,
+  onReviewPreviewLetter,
+  onPrepareQueueAi,
+  onReviewQueueAi,
+  personas = [],
+  activePersonaId = null,
+  onSwitchPersona,
   checkedGlobalAttachments,
   onCancelCampaign,
   onVerifyQueueMx,
@@ -114,6 +137,23 @@ export function CampaignControlCard({
           </h2>
 
           <div className="field-stack">
+            {personas.length > 1 && onSwitchPersona && (
+              <div className="campaign-persona-row">
+                <label>Profil / CV actif pour cette campagne</label>
+                <AppSelect
+                  ariaLabel="Choisir le profil candidat actif"
+                  size="sm"
+                  minWidth={210}
+                  value={activePersonaId ? String(activePersonaId) : ''}
+                  options={personas.map((p) => ({
+                    value: String(p.id),
+                    label: `${p.name} (${p.defaultPoste || 'poste'})`,
+                  }))}
+                  onChange={(val) => onSwitchPersona(Number(val))}
+                />
+              </div>
+            )}
+
             <div className="quota-bar">
               <div className="campaign-quota-row">
                 <span>
@@ -121,6 +161,11 @@ export function CampaignControlCard({
                   <strong>
                     {sentToday} / {dailyLimit}
                   </strong>
+                  {dailyQuota?.warmupActive && (
+                    <span className="badge badge-sector campaign-warmup-pill">
+                      <Flame size={10} /> Warm-up J{dailyQuota.warmupDay}
+                    </span>
+                  )}
                 </span>
                 <span className={quotaPct >= 90 ? 'quota-remaining-danger' : 'quota-remaining-ok'}>
                   {Math.max(0, dailyLimit - sentToday)} restant(s)
@@ -269,6 +314,30 @@ export function CampaignControlCard({
                   </button>
                 ) : (
                   <>
+                    {onPrepareQueueAi && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={noTargets}
+                        onClick={onPrepareQueueAi}
+                        title="Générer par lot les accroches et lettres PDF avant envoi"
+                      >
+                        <Sparkles size={14} />
+                        Préparer IA
+                      </button>
+                    )}
+                    {onReviewQueueAi && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={noTargets}
+                        onClick={onReviewQueueAi}
+                        title="Relire et prévisualiser les lettres PDF générées (Précédent / Suivant)"
+                      >
+                        <FileText size={14} />
+                        Relire lettres
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="btn"
@@ -375,8 +444,55 @@ export function CampaignControlCard({
                 <dt>PJ</dt>
                 <dd>
                   {formatPreviewAttachments(preview.templateAttachments, checkedGlobalAttachments)}
+                  {attachCoverLetter && ' + Lettre de motivation PDF'}
                 </dd>
               </dl>
+              {previewCompany && (
+                <div className="preview-letter-bar">
+                  <span className="preview-letter-status">
+                    <FileText size={13} />
+                    {previewCompany.has_cover_letter
+                      ? 'Lettre de motivation PDF prête pour cette entreprise'
+                      : 'Aucune lettre de motivation PDF générée pour cette entreprise'}
+                  </span>
+                  <div className="action-group">
+                    {previewCompany.has_cover_letter && previewCoverLetterPdfUrl && (
+                      <a
+                        className="btn btn-xs btn-primary"
+                        href={previewCoverLetterPdfUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <ExternalLink size={12} />
+                        Prévisualiser PDF
+                      </a>
+                    )}
+                    {previewCompany.has_cover_letter && onReviewPreviewLetter && (
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        onClick={() => onReviewPreviewLetter(previewCompany.siren)}
+                      >
+                        Éditer / Aperçu
+                      </button>
+                    )}
+                    {onGeneratePreviewLetter && (
+                      <button
+                        type="button"
+                        className="btn btn-xs"
+                        disabled={generatingPreviewLetter}
+                        onClick={onGeneratePreviewLetter}
+                      >
+                        <Sparkles size={12} />
+                        {(() => {
+                          if (generatingPreviewLetter) return 'Génération…';
+                          return previewCompany.has_cover_letter ? 'Régénérer' : 'Générer lettre IA';
+                        })()}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               <pre className="email-preview-body">{preview.body}</pre>
             </div>
           ) : (

@@ -36,16 +36,18 @@ export async function insertEmailLog({
   attachments,
   status,
   isFollowup = false,
+  followupStep = 0,
   templateName = '',
   messageId = null,
   errorCode = null,
   errorMessage = null,
 }) {
+  const safeStep = Number(followupStep) || (isFollowup ? 1 : 0);
   const res = await pool.query(
     `INSERT INTO email_logs (
        company_siren, company_name, recipient_email, subject, body,
-       attachments_json, status, is_followup, template_name, message_id, error_code, error_message
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+       attachments_json, status, is_followup, followup_step, template_name, message_id, error_code, error_message
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
      RETURNING *`,
     [
       companySiren || null,
@@ -55,7 +57,8 @@ export async function insertEmailLog({
       body || '',
       JSON.stringify(attachments || []),
       status,
-      Boolean(isFollowup),
+      Boolean(isFollowup) || safeStep > 0,
+      safeStep,
       templateName || '',
       messageId,
       errorCode,
@@ -100,6 +103,14 @@ export async function findEmailLogsPaginated({
     conditions.push(
       `l.status = 'sent'
        AND l.company_siren IS NOT NULL
+       AND EXTRACT(EPOCH FROM (NOW() - l.sent_at)) / 86400.0 >= 7
+       AND c.status = 'sent'`
+    );
+  } else if (statusFilter === 'followup_step2') {
+    conditions.push(
+      `l.status = 'sent'
+       AND l.company_siren IS NOT NULL
+       AND l.followup_step = 1
        AND EXTRACT(EPOCH FROM (NOW() - l.sent_at)) / 86400.0 >= 7
        AND c.status = 'sent'`
     );
@@ -151,12 +162,20 @@ export async function findEmailLogsPaginated({
   `;
 
   const followupSql = `
-    SELECT DISTINCT l.company_siren AS siren
-    FROM email_logs l
-    JOIN companies c ON c.siren = l.company_siren
-    WHERE l.status = 'sent'
-      AND c.status = 'sent'
-      AND EXTRACT(EPOCH FROM (NOW() - l.sent_at)) / 86400.0 >= 7
+    WITH per_company AS (
+      SELECT
+        l.company_siren AS siren,
+        MAX(CASE WHEN l.followup_step > 0 THEN l.followup_step WHEN l.is_followup THEN 1 ELSE 0 END) AS max_step,
+        MAX(l.sent_at) AS last_sent_at
+      FROM email_logs l
+      JOIN companies c ON c.siren = l.company_siren
+      WHERE l.status = 'sent' AND c.status = 'sent'
+      GROUP BY l.company_siren
+    )
+    SELECT siren, max_step
+    FROM per_company
+    WHERE EXTRACT(EPOCH FROM (NOW() - last_sent_at)) / 86400.0 >= 7
+      AND max_step < 2
   `;
 
   const [countRes, dataRes, statsRes, followupRes] = await Promise.all([
@@ -170,6 +189,8 @@ export async function findEmailLogsPaginated({
   const totalPages = Math.max(1, Math.ceil(total / safePageSize));
   const statsRow = statsRes.rows[0] || {};
   const followupReadySirens = followupRes.rows.map((r) => r.siren);
+  const followupStep1Sirens = followupRes.rows.filter((r) => Number(r.max_step) === 0).map((r) => r.siren);
+  const followupStep2Sirens = followupRes.rows.filter((r) => Number(r.max_step) === 1).map((r) => r.siren);
 
   return {
     items: dataRes.rows.map((r) => ({
@@ -188,9 +209,28 @@ export async function findEmailLogsPaginated({
       failed: Number(statsRow.failed || 0),
       replied: Number(statsRow.replied || 0),
       followupReadyCount: followupReadySirens.length,
+      followupStep1Count: followupStep1Sirens.length,
+      followupStep2Count: followupStep2Sirens.length,
     },
     followupReadySirens,
+    followupStep1Sirens,
+    followupStep2Sirens,
   };
+}
+
+export async function getEmailLogById(id) {
+  const res = await pool.query(
+    `SELECT l.*,
+            c.status AS company_status,
+            c.secteur AS company_secteur,
+            c.commune AS company_commune
+     FROM email_logs l
+     LEFT JOIN companies c ON c.siren = l.company_siren
+     WHERE l.id = $1
+     LIMIT 1`,
+    [Number(id)]
+  );
+  return res.rows[0] || null;
 }
 
 export async function listEmailLogsForCompany(siren) {

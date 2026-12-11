@@ -14,7 +14,14 @@ router.post('/purge-without-email', asyncHandler(companyController.purgeWithoutE
 router.post('/import-csv', asyncHandler(companyController.importCsv));
 router.post('/export', asyncHandler(companyController.exportCompanies));
 router.post('/enrich', asyncHandler(enrichmentController.enrichSelected));
+router.post('/ai-review', asyncHandler(companyController.aiReviewQueue));
 router.get('/:siren/logs', asyncHandler(companyController.logs));
+router.get('/:siren/activities', asyncHandler(companyController.listActivities));
+router.post('/:siren/activities', asyncHandler(companyController.addActivity));
+router.delete('/:siren/activities/:id', asyncHandler(companyController.removeActivity));
+router.get('/:siren/calendar.ics', asyncHandler(companyController.downloadCalendarIcs));
+router.get('/:siren/interview-brief', asyncHandler(companyController.getInterviewBrief));
+router.post('/:siren/interview-brief/generate', asyncHandler(companyController.generateInterviewBrief));
 router.patch('/:siren', asyncHandler(companyController.patch));
 
 export default router;

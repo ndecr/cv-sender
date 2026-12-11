@@ -1,0 +1,47 @@
+.batch-ai-dialog {
+  width: min(780px, 95vw);
+}
+
+.batch-ai-icon {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
+.batch-ai-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+  flex-wrap: wrap;
+}
+
+.batch-ai-company {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.1rem;
+}
+
+.batch-ai-short-ta {
+  min-height: 68px;
+}
+
+.batch-ai-letter-ta {
+  min-height: 220px;
+}
+
+.batch-ai-pdf-wrap {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.batch-ai-pdf-iframe {
+  width: 100%;
+  height: 440px;
+  border: none;
+  display: block;
+}

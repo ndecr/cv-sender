@@ -301,4 +301,56 @@ test.describe('CV Sender — Tests E2E Anti-Régression', () => {
     await expect(page.getByText('Joindre la lettre de motivation PDF personnalisée')).toBeVisible();
     await expect(page.getByText('Heures ouvrées uniquement')).toBeVisible();
   });
+
+  test('10. Suite complète 7 features : France Travail, Audit DNS/Anti-Spam, Personas, CRM Timeline, Brief IA & Archive Historique', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // 1. Collecte : sections Offres actives France Travail, BODACC et La Bonne Alternance présentes
+    await expect(page.getByText('Offres actives (France Travail)')).toBeVisible();
+    await expect(page.getByRole('button', { name: /BODACC : Créations/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /La Bonne Alternance/ })).toBeVisible();
+
+    // 2. Drawer : Journal CRM (ajout d'une note) + Export .ics + Brief entretien IA
+    await page.getByRole('button', { name: /Ouvrir la fiche/ }).first().click();
+    const drawer = page.locator('dialog.app-drawer[open]');
+    await expect(drawer.locator('.crm-timeline-box')).toBeVisible();
+    await drawer.locator('.crm-add-input').fill('Appel découverte positif E2E');
+    await drawer.locator('.crm-timeline-box').getByRole('button', { name: 'Ajouter' }).click();
+    await expect(drawer.locator('.crm-timeline-list')).toContainText('Appel découverte positif E2E');
+    await drawer.getByRole('button', { name: 'Fermer la fiche' }).click();
+
+    // 3. Onglet Mailer : Anti-spam + barre Lettre PDF dans l'aperçu en direct
+    await page.locator('.nav-tab', { hasText: 'Mailer' }).click();
+    await page.getByRole('button', { name: 'Anti-spam' }).click();
+    await expect(page.locator('.spam-report-box')).toContainText('Score anti-spam du template');
+    await expect(page.locator('.preview-letter-bar')).toBeVisible();
+
+    // 4. Onglet Historique : filtre J+14 + modale Archive de l'envoi
+    await page.locator('.nav-tab', { hasText: 'Historique' }).click();
+    await expect(page.getByRole('button', { name: /Dernière relance J\+14/ })).toBeVisible();
+    const consultBtn = page.getByRole('button', { name: /Consulter l'archive/ }).first();
+    if (await consultBtn.isVisible()) {
+      await consultBtn.click();
+      await expect(page.locator('dialog.sent-detail-dialog[open]')).toContainText('Archive de l’envoi');
+      await page.locator('dialog.sent-detail-dialog[open]').getByRole('button', { name: 'Fermer' }).first().click();
+    }
+
+    // 5. Onglet Suivi & Stats : Brief IA depuis une carte Kanban
+    await page.locator('.nav-tab', { hasText: 'Suivi & Stats' }).click();
+    const briefBtn = page.locator('.kanban-card').getByRole('button', { name: /Brief IA/ }).first();
+    if (await briefBtn.isVisible()) {
+      await briefBtn.click();
+      await expect(page.locator('dialog.interview-brief-dialog[open]')).toContainText('Brief d’entretien IA');
+      await page.locator('dialog.interview-brief-dialog[open]').getByRole('button', { name: 'Fermer' }).first().click();
+    }
+
+    // 6. Onglet Configuration : Audit Délivrabilité DNS, Profils multiples & Warm-up progressif
+    await page.locator('.nav-tab', { hasText: 'Configuration' }).click();
+    await expect(page.locator('.deliverability-card')).toContainText('Audit Délivrabilité DNS');
+    await expect(page.locator('.personas-config-card')).toContainText('Profils / CV multiples');
+    await expect(page.getByText(/Mode warm-up progressif/)).toBeVisible();
+    await expect(page.locator('#k-lba')).toBeVisible();
+  });
 });

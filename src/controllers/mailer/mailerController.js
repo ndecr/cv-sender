@@ -1,41 +1,68 @@
 import fs from 'node:fs';
 import {
+  clearDeletedCvReferences,
+  createPersona,
   deleteEmailLogById,
   deleteEmailTemplate,
+  deletePersona,
   findEmailLogsPaginated,
   getCoverLetterBySiren,
   getDailySentCount,
   getSenderProfile,
   listCompanies,
   listEmailTemplates,
+  listPersonas,
   purgeEmailLogs,
   saveEmailTemplate,
   saveSenderProfile,
+  updatePersona,
 } from '../../models/index.js';
 import {
   candidateProfileService,
   coverLetterService,
+  deliverabilityService,
   imapService,
   jobService,
   mailerService,
+  personaService,
 } from '../../services/index.js';
 import { HttpError } from '../../middleware/index.js';
 
 export async function getProfile(_req, res) {
-  const [profile, sentToday] = await Promise.all([getSenderProfile(), getDailySentCount()]);
+  const [{ personas, profile }, sentToday] = await Promise.all([
+    personaService.listReconciledPersonas(),
+    getDailySentCount(),
+  ]);
+  const quota = deliverabilityService.computeEffectiveDailyLimit(profile);
   res.status(200).json({
     profile,
+    personas,
     smtp: mailerService.getSmtpConfigStatus(),
-    dailyQuota: { sentToday, dailyLimit: profile?.dailyLimit || 35 },
+    dailyQuota: {
+      sentToday,
+      dailyLimit: quota.effectiveLimit,
+      configuredLimit: quota.configuredLimit,
+      warmupActive: quota.warmupActive,
+      warmupDay: quota.warmupDay,
+      stageLabel: quota.stageLabel,
+    },
   });
 }
 
 export async function saveProfile(req, res) {
   const profile = await saveSenderProfile(req.body || {});
   const sentToday = await getDailySentCount();
+  const quota = deliverabilityService.computeEffectiveDailyLimit(profile);
   res.status(200).json({
     profile,
-    dailyQuota: { sentToday, dailyLimit: profile?.dailyLimit || 35 },
+    dailyQuota: {
+      sentToday,
+      dailyLimit: quota.effectiveLimit,
+      configuredLimit: quota.configuredLimit,
+      warmupActive: quota.warmupActive,
+      warmupDay: quota.warmupDay,
+      stageLabel: quota.stageLabel,
+    },
   });
 }
 
@@ -75,9 +102,13 @@ export function uploadAttachment(req, res) {
   res.status(201).json({ saved, attachments: mailerService.listAttachments() });
 }
 
-export function removeAttachment(req, res) {
-  mailerService.deleteAttachment(req.params.filename);
-  res.status(200).json({ attachments: mailerService.listAttachments() });
+export async function removeAttachment(req, res) {
+  const deletedFilename = req.params.filename;
+  mailerService.deleteAttachment(deletedFilename);
+  const attachments = mailerService.listAttachments();
+  const fallbackPdf = attachments.find((a) => a.filename.toLowerCase().endsWith('.pdf'))?.filename || '';
+  const profile = await clearDeletedCvReferences(deletedFilename, fallbackPdf);
+  res.status(200).json({ attachments, profile });
 }
 
 export async function verifySmtp(_req, res) {
@@ -123,6 +154,27 @@ export async function listLogs(req, res) {
     statusFilter: req.query.status,
   });
   res.status(200).json(result);
+}
+
+export async function getLogDetail(req, res) {
+  const detail = await mailerService.getArchivedLogDetail(req.params.id);
+  if (!detail) {
+    throw new HttpError(404, 'Entrée d’historique introuvable.');
+  }
+  res.status(200).json(detail);
+}
+
+export function downloadArchivedAttachment(req, res) {
+  const filePath = mailerService.getArchivedAttachmentPath(req.params.id, req.params.filename);
+  if (!filePath) {
+    throw new HttpError(404, 'Pièce jointe archivée introuvable pour cet envoi.');
+  }
+  const safeName = req.params.filename.replace(/[^\w.\-\s()]/g, '_');
+  if (safeName.toLowerCase().endsWith('.pdf')) {
+    res.setHeader('Content-Type', 'application/pdf');
+  }
+  res.setHeader('Content-Disposition', `inline; filename="${safeName}"`);
+  res.sendFile(filePath);
 }
 
 export async function removeLog(req, res) {
@@ -249,4 +301,68 @@ export async function downloadCoverLetterPdf(req, res) {
 export async function deleteCoverLetter(req, res) {
   await coverLetterService.removeCoverLetterForCompany(req.params.siren);
   res.status(200).json({ ok: true });
+}
+
+export async function auditDeliverability(_req, res) {
+  const profile = await getSenderProfile();
+  const email = profile?.email || process.env.SMTP_USER || '';
+  const dnsAudit = await deliverabilityService.auditDomainDeliverability(email);
+  const warmup = deliverabilityService.computeEffectiveDailyLimit(profile);
+  res.status(200).json({ dnsAudit, warmup });
+}
+
+export function checkTemplateSpam(req, res) {
+  const body = req.body || {};
+  const filenames = Array.isArray(body.attachments) ? body.attachments : [];
+  const sizes = deliverabilityService.getAttachmentSizesBytes(mailerService.getAttachmentsDir(), filenames);
+  const report = deliverabilityService.analyzeTemplateSpamScore({
+    subject: body.subject || '',
+    message: body.message || '',
+    signature: body.signature || '',
+    attachmentSizesBytes: sizes,
+  });
+  res.status(200).json(report);
+}
+
+export async function getPersonas(_req, res) {
+  const { personas, profile } = await personaService.listReconciledPersonas();
+  res.status(200).json({ personas, activePersonaId: profile?.activePersonaId || null });
+}
+
+export async function createCandidatePersona(req, res) {
+  const persona = await createPersona(req.body || {});
+  const personas = await listPersonas();
+  res.status(201).json({ persona, personas });
+}
+
+export async function updateCandidatePersona(req, res) {
+  const persona = await updatePersona(Number(req.params.id), req.body || {});
+  if (!persona) throw new HttpError(404, 'Profil candidat introuvable.');
+  const personas = await listPersonas();
+  res.status(200).json({ persona, personas });
+}
+
+export async function parseCandidatePersonaCv(req, res) {
+  const result = await personaService.parsePersonaCv(Number(req.params.id), req.body?.filename || '');
+  const personas = await listPersonas();
+  res.status(200).json({ ...result, personas });
+}
+
+export async function activateCandidatePersona(req, res) {
+  const result = await personaService.switchActivePersona(Number(req.params.id));
+  const personas = await listPersonas();
+  res.status(200).json({ ...result, personas });
+}
+
+export async function removeCandidatePersona(req, res) {
+  const result = await deletePersona(Number(req.params.id));
+  if (!result.deleted) {
+    const msg =
+      result.reason === 'default_protected'
+        ? 'Impossible de supprimer le profil principal.'
+        : 'Profil candidat introuvable.';
+    throw new HttpError(result.reason === 'default_protected' ? 400 : 404, msg);
+  }
+  const [personas, profile] = await Promise.all([listPersonas(), getSenderProfile()]);
+  res.status(200).json({ ok: true, personas, profile });
 }

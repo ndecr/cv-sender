@@ -34,9 +34,21 @@ router.post('/attachments', asyncHandler(mailerController.uploadAttachment));
 router.delete('/attachments/:filename', asyncHandler(mailerController.removeAttachment));
 
 router.post('/verify', asyncHandler(mailerController.verifySmtp));
+router.get('/deliverability', asyncHandler(mailerController.auditDeliverability));
+router.post('/spam-check', asyncHandler(mailerController.checkTemplateSpam));
+
+router.get('/personas', asyncHandler(mailerController.getPersonas));
+router.post('/personas', asyncHandler(mailerController.createCandidatePersona));
+router.put('/personas/:id', asyncHandler(mailerController.updateCandidatePersona));
+router.post('/personas/:id/parse-cv', asyncHandler(mailerController.parseCandidatePersonaCv));
+router.post('/personas/:id/activate', asyncHandler(mailerController.activateCandidatePersona));
+router.delete('/personas/:id', asyncHandler(mailerController.removeCandidatePersona));
+
 router.post('/preview', asyncHandler(mailerController.previewEmail));
 router.post('/send', asyncHandler(mailerController.sendCampaign));
 router.get('/logs', asyncHandler(mailerController.listLogs));
+router.get('/logs/:id', asyncHandler(mailerController.getLogDetail));
+router.get('/logs/:id/attachments/:filename', asyncHandler(mailerController.downloadArchivedAttachment));
 router.delete('/logs', asyncHandler(mailerController.purgeLogs));
 router.delete('/logs/:id', asyncHandler(mailerController.removeLog));
 

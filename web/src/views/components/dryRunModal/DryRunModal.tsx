@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Eye, Send, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Eye, Send, X } from 'lucide-react';
 import { useDialogLifecycle } from '../../../hooks';
 import type { DryRunPreviewItem, SenderProfile } from '../../../utils/types';
 import './DryRunModal.scss';
@@ -99,7 +99,21 @@ export function DryRunModal({ previews, profile, onClose, onLaunchRealSend }: Dr
                   <strong>{current.subject}</strong>
                 </dd>
                 <dt>PJ</dt>
-                <dd>{current.attachments.length > 0 ? current.attachments.join(', ') : '(aucune)'}</dd>
+                <dd>
+                  {current.attachments.length > 0 ? current.attachments.join(', ') : '(aucune)'}
+                  {current.attachments.some((a) => /lettre.*motivation/i.test(a)) && (
+                    <a
+                      className="link-btn"
+                      style={{ marginLeft: '0.6rem' }}
+                      href={`/api/mailer/cover-letters/${encodeURIComponent(current.siren)}/pdf`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={12} style={{ verticalAlign: '-2px', marginRight: 3 }} />
+                      Prévisualiser lettre PDF
+                    </a>
+                  )}
+                </dd>
               </dl>
               <pre className="email-preview-body">{current.body}</pre>
             </div>

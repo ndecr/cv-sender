@@ -7,8 +7,10 @@ import {
   getBlacklistSets,
   getCoverLetterBySiren,
   getDailySentCount,
+  getEmailLogById,
   getLastSentLogForCompany,
   getSentEmailsSet,
+  insertCompanyActivity,
   insertEmailLog,
   isCompanyBlacklisted,
   updateCompanyFields,
@@ -19,13 +21,110 @@ import {
   generateCoverLetterForCompany,
   getCoverLetterPdfPath,
 } from './coverLetterService.js';
+import { computeEffectiveDailyLimit } from './deliverabilityService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_ATTACHMENTS_DIR = path.resolve(__dirname, '../../../data/attachments');
+export const DEFAULT_SENT_ARCHIVE_DIR = path.resolve(__dirname, '../../../data/sent_archive');
 
 export function getAttachmentsDir() {
   const custom = process.env.ATTACHMENTS_DIR?.trim();
   return custom ? path.resolve(custom) : DEFAULT_ATTACHMENTS_DIR;
+}
+
+export function getSentArchiveDir() {
+  const custom = process.env.SENT_ARCHIVE_DIR?.trim();
+  return custom ? path.resolve(custom) : DEFAULT_SENT_ARCHIVE_DIR;
+}
+
+/**
+ * Archive localement (hors Git, dans data/sent_archive/<logId>/) le contenu exact et les pièces jointes envoyées.
+ */
+export function archiveSentEmailSnapshot(logRow, activeAttachments = []) {
+  if (!logRow?.id) return [];
+  const logDir = path.join(getSentArchiveDir(), String(logRow.id));
+  fs.mkdirSync(logDir, { recursive: true });
+
+  const archived = [];
+  for (const att of activeAttachments) {
+    const safeName = path.basename(String(att?.filename || '')).replace(/[^\w.\-\s()]/g, '_');
+    if (!safeName || !att?.path || !fs.existsSync(att.path)) continue;
+    const dest = path.join(logDir, safeName);
+    try {
+      fs.copyFileSync(att.path, dest);
+      const stat = fs.statSync(dest);
+      archived.push({ filename: safeName, size: stat.size });
+    } catch {
+      // Ne jamais bloquer un envoi sur une erreur d'archivage disque
+    }
+  }
+
+  try {
+    fs.writeFileSync(
+      path.join(logDir, 'email.json'),
+      JSON.stringify(
+        {
+          id: logRow.id,
+          companySiren: logRow.company_siren,
+          companyName: logRow.company_name,
+          recipientEmail: logRow.recipient_email,
+          subject: logRow.subject,
+          body: logRow.body,
+          templateName: logRow.template_name,
+          isFollowup: Boolean(logRow.is_followup),
+          followupStep: Number(logRow.followup_step || 0),
+          sentAt: logRow.sent_at,
+          attachments: archived,
+        },
+        null,
+        2
+      ),
+      'utf8'
+    );
+  } catch {
+    // Ignore snapshot JSON write error
+  }
+
+  return archived;
+}
+
+export function listArchivedAttachmentsForLog(logId) {
+  const logDir = path.join(getSentArchiveDir(), String(Number(logId)));
+  if (!fs.existsSync(logDir)) return [];
+  try {
+    return fs
+      .readdirSync(logDir, { withFileTypes: true })
+      .filter((e) => e.isFile() && e.name !== 'email.json' && !e.name.startsWith('.'))
+      .map((e) => {
+        const full = path.join(logDir, e.name);
+        const stat = fs.statSync(full);
+        return {
+          filename: e.name,
+          size: stat.size,
+          url: `/api/mailer/logs/${Number(logId)}/attachments/${encodeURIComponent(e.name)}`,
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export function getArchivedAttachmentPath(logId, filename) {
+  const id = Number(logId);
+  if (!Number.isInteger(id) || id <= 0) return '';
+  const safeName = path.basename(String(filename || ''));
+  if (!safeName || safeName === 'email.json' || safeName.startsWith('.')) return '';
+  const full = path.join(getSentArchiveDir(), String(id), safeName);
+  return fs.existsSync(full) ? full : '';
+}
+
+export async function getArchivedLogDetail(logId) {
+  const id = Number(logId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const log = await getEmailLogById(id);
+  if (!log) return null;
+  const archivedAttachments = listArchivedAttachmentsForLog(id);
+  return { log, archivedAttachments };
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
@@ -418,13 +517,15 @@ function resolveActiveAttachments(rendered, allAttachments, fallbackAttachments,
 
 async function resolveFollowupMeta(company, defaultSubject, isFollowup) {
   if (!isFollowup) {
-    return { inReplyTo: undefined, references: undefined, finalSubject: defaultSubject };
+    return { inReplyTo: undefined, references: undefined, finalSubject: defaultSubject, followupStep: 0 };
   }
   const lastLog = await getLastSentLogForCompany(company.siren);
+  const prevStep = Number(lastLog?.followup_step || (lastLog?.is_followup ? 1 : 0));
+  const followupStep = Math.min(2, prevStep + 1);
   const inReplyTo = lastLog?.message_id || undefined;
   const finalSubject =
     lastLog?.subject && !/^re:/i.test(lastLog.subject) ? `Re: ${lastLog.subject}` : defaultSubject;
-  return { inReplyTo, references: inReplyTo, finalSubject };
+  return { inReplyTo, references: inReplyTo, finalSubject, followupStep };
 }
 
 async function dispatchRealEmail({
@@ -436,6 +537,7 @@ async function dispatchRealEmail({
   references,
   activeAttachments,
   isFollowup,
+  followupStep = 0,
   stats,
   sentToday,
   dailyLimit,
@@ -463,7 +565,7 @@ async function dispatchRealEmail({
       })),
     });
 
-    await insertEmailLog({
+    const savedLog = await insertEmailLog({
       companySiren: company.siren,
       companyName: rendered.companyName,
       recipientEmail: rendered.recipientEmail,
@@ -472,9 +574,20 @@ async function dispatchRealEmail({
       attachments: activeAttachments.map((a) => a.filename),
       status: 'sent',
       isFollowup,
+      followupStep,
       templateName: rendered.templateName,
       messageId: info.messageId,
     });
+
+    archiveSentEmailSnapshot(savedLog, activeAttachments);
+
+    await insertCompanyActivity({
+      companySiren: company.siren,
+      type: 'email_sent',
+      title: isFollowup ? `Relance #${followupStep} envoyée : ${finalSubject}` : `Email envoyé : ${finalSubject}`,
+      content: `Destinataire : ${rendered.recipientEmail} · Template : ${rendered.templateName}`,
+      metadata: { recipientEmail: rendered.recipientEmail, templateName: rendered.templateName, followupStep },
+    }).catch(() => {});
 
     stats.processed++;
     stats.sent++;
@@ -530,7 +643,8 @@ async function validateCampaignPrerequisites({
     );
   }
 
-  const dailyLimit = Number(profile.dailyLimit) || 35;
+  const quota = computeEffectiveDailyLimit(profile);
+  const dailyLimit = quota.effectiveLimit;
   const sentToday = await getDailySentCount();
 
   if (!dryRun && respectDailyLimit && sentToday >= dailyLimit) {
@@ -703,7 +817,7 @@ export async function runMailerCampaign({
       onLog,
     });
     const activeAttachments = coverLetterAtt ? [...baseAttachments, coverLetterAtt] : baseAttachments;
-    const { inReplyTo, references, finalSubject } = await resolveFollowupMeta(
+    const { inReplyTo, references, finalSubject, followupStep } = await resolveFollowupMeta(
       company,
       rendered.subject,
       isFollowup
@@ -733,6 +847,7 @@ export async function runMailerCampaign({
       references,
       activeAttachments,
       isFollowup,
+      followupStep,
       stats,
       sentToday,
       dailyLimit,

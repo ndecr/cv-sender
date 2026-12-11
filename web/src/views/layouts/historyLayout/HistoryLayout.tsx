@@ -1,8 +1,8 @@
-import { History, Inbox, RefreshCw, Reply, RotateCcw, Search, Square, Trash2 } from 'lucide-react';
+import { Eye, History, Inbox, RefreshCw, Reply, RotateCcw, Search, Square, Trash2 } from 'lucide-react';
 import { useHistory } from '../../../hooks';
 import { FOLLOWUP_STATUS_OPTIONS, formatDateTimeFr } from '../../../utils/scripts';
 import type { CompanyStatus } from '../../../utils/types';
-import { AppSelect, PaginationBar } from '../../components';
+import { AppSelect, PaginationBar, SentEmailDetailModal } from '../../components';
 import './HistoryLayout.scss';
 
 export function HistoryLayout() {
@@ -96,7 +96,14 @@ export function HistoryLayout() {
                 className={`chip ${h.statusFilter === 'followup_ready' ? 'selected' : ''}`}
                 onClick={() => h.handleSetStatusFilter('followup_ready')}
               >
-                À relancer J+7 ({h.stats.followupReadyCount})
+                À relancer J+7 ({h.stats.followupStep1Count ?? h.stats.followupReadyCount})
+              </button>
+              <button
+                type="button"
+                className={`chip ${h.statusFilter === 'followup_step2' ? 'selected' : ''}`}
+                onClick={() => h.handleSetStatusFilter('followup_step2')}
+              >
+                Dernière relance J+14 ({h.stats.followupStep2Count ?? 0})
               </button>
               <button
                 type="button"
@@ -128,22 +135,41 @@ export function HistoryLayout() {
                 </button>
               )}
 
-              {h.followupReadySirens.length > 0 && (
+              {h.followupStep1Sirens.length > 0 && (
                 <button
                   type="button"
                   className="btn btn-primary"
                   disabled={h.isCampaignRunning}
                   onClick={() =>
                     void h.handleSendFollowup(
-                      h.followupReadySirens,
-                      'Envoyer les relances J+7',
-                      `Envoyer une relance (template Relance J+7) à ${h.followupReadySirens.length} entreprise(s) sans réponse depuis ≥ 7 jours ?`,
-                      `Relancer (${h.followupReadySirens.length})`
+                      h.followupStep1Sirens,
+                      'Envoyer les relances #1 (J+7)',
+                      `Envoyer la 1re relance (J+7) à ${h.followupStep1Sirens.length} entreprise(s) sans réponse depuis ≥ 7 jours ?`,
+                      `Relancer J+7 (${h.followupStep1Sirens.length})`
                     )
                   }
                 >
                   <Reply size={14} />
-                  Relancer les {h.followupReadySirens.length} (J+7)
+                  Relancer J+7 ({h.followupStep1Sirens.length})
+                </button>
+              )}
+
+              {h.followupStep2Sirens.length > 0 && (
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={h.isCampaignRunning}
+                  onClick={() =>
+                    void h.handleSendFollowup(
+                      h.followupStep2Sirens,
+                      'Envoyer la dernière relance #2 (J+14)',
+                      `Envoyer une dernière relance douce (J+14) à ${h.followupStep2Sirens.length} entreprise(s) toujours sans réponse 7j après la 1re relance ?`,
+                      `Relancer J+14 (${h.followupStep2Sirens.length})`
+                    )
+                  }
+                >
+                  <Reply size={14} />
+                  Dernière relance J+14 ({h.followupStep2Sirens.length})
                 </button>
               )}
 
@@ -238,7 +264,11 @@ export function HistoryLayout() {
                                 Échec
                               </span>
                             )}
-                            {entry.is_followup && <span className="badge badge-b">Relance</span>}
+                            {entry.is_followup && (
+                              <span className="badge badge-b">
+                                Relance #{entry.followup_step || 1}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td data-label="Entreprise">
@@ -249,7 +279,15 @@ export function HistoryLayout() {
                         </td>
                         <td data-label="Destinataire">{entry.recipient_email}</td>
                         <td data-label="Objet">
-                          <div>{entry.subject}</div>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            style={{ textAlign: 'left', fontWeight: 500 }}
+                            onClick={() => void h.handleOpenLogDetail(entry.id)}
+                            title="Consulter l’email complet et les pièces jointes archivées"
+                          >
+                            {entry.subject}
+                          </button>
                           <span className="cell-sub">
                             {entry.template_name ? `Template : ${entry.template_name}` : ''}
                             {Array.isArray(entry.attachments_json) &&
@@ -307,6 +345,15 @@ export function HistoryLayout() {
                             <button
                               type="button"
                               className="link-btn"
+                              aria-label={`Consulter l'archive ${entry.company_name}`}
+                              title="Consulter l’email et les documents envoyés (archive locale)"
+                              onClick={() => void h.handleOpenLogDetail(entry.id)}
+                            >
+                              <Eye size={14} aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              className="link-btn"
                               style={{ color: 'var(--danger)' }}
                               aria-label={`Supprimer le log ${entry.company_name}`}
                               title="Supprimer cette entrée de l’historique"
@@ -338,6 +385,14 @@ export function HistoryLayout() {
           </>
         )}
       </div>
+
+      <SentEmailDetailModal
+        open={h.detailOpen}
+        loading={h.loadingDetail}
+        log={h.detailLog}
+        archivedAttachments={h.detailAttachments}
+        onClose={h.handleCloseLogDetail}
+      />
     </section>
   );
 }

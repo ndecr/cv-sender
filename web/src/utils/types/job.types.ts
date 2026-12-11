@@ -1,6 +1,6 @@
 import type { DryRunPreviewItem } from './mailer.types';
 
-export type JobKind = 'collect' | 'mailer';
+export type JobKind = 'collect' | 'mailer' | 'france-travail' | 'bodacc' | 'lba' | 'prepare-ai';
 
 export interface JobLogEntry {
   ts: string;
@@ -8,7 +8,10 @@ export interface JobLogEntry {
 }
 
 export interface JobProgress {
-  phase?: 'geo' | 'fetch' | 'enrich' | 'mailer' | 'done' | 'cancelled' | 'error';
+  phase?: 'geo' | 'fetch' | 'enrich' | 'mailer' | 'prepare-ai' | 'done' | 'cancelled' | 'error';
+  step?: string;
+  done?: number;
+  percent?: number;
   message?: string;
   processedBatches?: number;
   totalBatches?: number;
@@ -41,5 +44,11 @@ export interface JobDonePayload {
     skipped?: number;
     mxBlocked?: number;
     previews?: DryRunPreviewItem[];
+    icebreakersGenerated?: number;
+    coverLettersGenerated?: number;
+    sirens?: string[];
+    companiesSaved?: number;
+    offersFound?: number;
+    message?: string;
   };
 }

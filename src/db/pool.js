@@ -180,6 +180,21 @@ export async function initDb() {
         isDefault: false,
         isFollowup: true,
       },
+      {
+        name: 'Relance J+14 (Dernière relance)',
+        sectorIds: [],
+        subject: 'Dernier suivi : Candidature {{poste}} - {{senderName}}',
+        greetingWithContact: 'Bonjour {{contactName}},',
+        defaultGreeting: 'Madame, Monsieur,',
+        message: [
+          'Je vous adresse un tout dernier message concernant ma candidature au poste de {{poste}} chez {{companyName}}.',
+          '',
+          'Si le timing n’est pas idéal actuellement, n’hésitez pas à conserver mon profil pour vos prochains besoins. Je reste bien entendu disponible pour un court échange.',
+        ].join('\n'),
+        signature: sig,
+        isDefault: false,
+        isFollowup: true,
+      },
     ];
 
     for (const t of defaultTemplates) {
@@ -200,6 +215,31 @@ export async function initDb() {
           t.isFollowup,
         ]
       );
+    }
+  }
+
+  const existingPersonas = await pool.query('SELECT COUNT(*)::int AS cnt FROM candidate_personas');
+  if ((existingPersonas.rows[0]?.cnt || 0) === 0) {
+    const profileRes = await pool.query('SELECT * FROM sender_profile WHERE id = 1');
+    const p = profileRes.rows[0];
+    if (p) {
+      const inserted = await pool.query(
+        `INSERT INTO candidate_personas (
+           name, default_poste, cv_filename, cv_parsed_json, stack_keywords, is_default
+         ) VALUES ($1, $2, $3, $4, $5, TRUE)
+         RETURNING id`,
+        [
+          p.default_poste || 'Profil principal',
+          p.default_poste || 'Développeur Full-Stack',
+          p.cv_filename || '',
+          p.cv_parsed_json ? JSON.stringify(p.cv_parsed_json) : null,
+          p.stack_keywords || '',
+        ]
+      );
+      const personaId = inserted.rows[0]?.id || null;
+      if (personaId) {
+        await pool.query('UPDATE sender_profile SET active_persona_id = $1 WHERE id = 1', [personaId]);
+      }
     }
   }
 }

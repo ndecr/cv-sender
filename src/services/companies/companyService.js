@@ -6,18 +6,23 @@ import {
   deleteBlacklistEntry,
   deleteCompanies,
   deleteCompaniesWithoutEmail,
+  deleteCompanyActivity,
   deleteSearchRun,
   findCompaniesPaginated,
   findCompanySirensByFilter,
   getAnalyticsDashboardData,
+  getCompanyBySiren,
+  insertCompanyActivity,
   listBlacklist,
   listCompanies,
+  listCompanyActivities,
   listEmailLogsForCompany,
   updateCompanyFields,
 } from '../../models/index.js';
 import { expandCategoryIdsToApiFilters } from '../../data/index.js';
 import { buildCsvString, buildMailerCsvString, mapWithConcurrency } from '../../utils/index.js';
 import { verifyEmailMx } from '../mailer/mailerService.js';
+import { computeEmailTrustScore, verifyEmailSmtp } from '../enrichment/emailReliabilityService.js';
 import { HttpError } from '../../middleware/index.js';
 
 function parseBooleanFlag(value) {
@@ -90,10 +95,55 @@ export async function getCompanyLogs(siren) {
   return listEmailLogsForCompany(siren);
 }
 
+export async function getCompanyActivitiesList(siren) {
+  return listCompanyActivities(siren);
+}
+
+export async function addCompanyActivityEntry(siren, body = {}) {
+  const company = await getCompanyBySiren(siren);
+  if (!company) throw new HttpError(404, 'Entreprise introuvable.');
+  const title = String(body.title || '').trim();
+  const content = String(body.content || '').trim();
+  if (!title && !content) {
+    throw new HttpError(400, 'Renseignez un titre ou un contenu pour cette activité.');
+  }
+  return insertCompanyActivity({
+    companySiren: siren,
+    type: body.type || 'note',
+    title: title || (body.type === 'call' ? 'Appel téléphonique' : 'Note'),
+    content,
+    metadata: body.metadata || {},
+  });
+}
+
+export async function removeCompanyActivityEntry(siren, idRaw) {
+  const id = Number(idRaw);
+  if (!Number.isInteger(id) || id <= 0) throw new HttpError(400, 'Identifiant activité invalide.');
+  const deleted = await deleteCompanyActivity(id, siren);
+  if (!deleted) throw new HttpError(404, 'Activité introuvable.');
+  return { ok: true };
+}
+
+export async function getCompanyBySirenOrThrow(siren) {
+  const company = await getCompanyBySiren(siren);
+  if (!company) throw new HttpError(404, 'Entreprise introuvable.');
+  return company;
+}
+
 export async function patchCompany(siren, body) {
+  const previous = body?.status !== undefined ? await getCompanyBySiren(siren) : null;
   const updated = await updateCompanyFields(siren, body);
   if (!updated) {
     throw new HttpError(404, 'Entreprise introuvable ou aucun champ valide.');
+  }
+  if (previous && body.status && previous.status !== body.status) {
+    await insertCompanyActivity({
+      companySiren: siren,
+      type: 'status_change',
+      title: `Statut changé : ${previous.status} → ${body.status}`,
+      content: '',
+      metadata: { from: previous.status, to: body.status },
+    }).catch(() => {});
   }
   return updated;
 }
@@ -108,14 +158,32 @@ export async function verifyCompaniesMxBatch(sirens) {
 
   let validCount = 0;
   let invalidCount = 0;
-  await mapWithConcurrency(list, 10, async (c) => {
-    const resMx = await verifyEmailMx(c.email);
-    await updateCompanyFields(c.siren, { mx_valid: resMx.valid });
-    if (resMx.valid) validCount++;
+  let verifiedCount = 0;
+  let catchAllCount = 0;
+
+  await mapWithConcurrency(list, 6, async (c) => {
+    const check = await verifyEmailSmtp(c.email);
+    const trust = computeEmailTrustScore({
+      email: c.email,
+      siteWeb: c.site_web,
+      companyName: c.nom_marque || c.raison_sociale,
+      verificationStatus: check.status,
+      mxValid: check.mxValid,
+      sourceContact: c.source_contact,
+    });
+    await updateCompanyFields(c.siren, {
+      mx_valid: check.mxValid,
+      email_verification_status: check.status,
+      email_trust_score: trust.score,
+      email_trust_grade: trust.grade,
+    });
+    if (check.mxValid) validCount++;
     else invalidCount++;
+    if (check.status === 'verified') verifiedCount++;
+    if (check.status === 'catch_all') catchAllCount++;
   });
 
-  return { ok: true, checked: list.length, validCount, invalidCount };
+  return { ok: true, checked: list.length, validCount, invalidCount, verifiedCount, catchAllCount };
 }
 
 export async function removeCompanies(sirens) {

@@ -27,11 +27,19 @@ function mapDbRowToCompany(row) {
     sent_count: Number(row.sent_count || 0),
     email_duplicate_count: Number(row.email_duplicate_count || 0),
     has_cover_letter: Boolean(row.has_cover_letter),
+    has_interview_brief: Boolean(row.interview_brief_json || row.has_interview_brief),
+    interview_brief: row.interview_brief_json || null,
+    job_offers: Array.isArray(row.job_offers_json) ? row.job_offers_json : [],
+    next_followup_at: row.next_followup_at || null,
     icebreaker: row.icebreaker || '',
     all_emails: Array.isArray(row.all_emails) ? row.all_emails : [],
     detected_keywords: Array.isArray(row.detected_keywords) ? row.detected_keywords : [],
     is_hiring_tech: Boolean(row.is_hiring_tech),
     mx_valid: row.mx_valid === null || row.mx_valid === undefined ? null : Boolean(row.mx_valid),
+    email_verification_status: row.email_verification_status || 'unknown',
+    email_trust_score: Number(row.email_trust_score || 0),
+    email_trust_grade: row.email_trust_grade || '',
+    ats_provider: row.ats_provider || '',
   };
 }
 
@@ -335,7 +343,7 @@ export async function listCompanies({ runId = null, sirens = null } = {}) {
 }
 
 const UPSERT_BATCH_SIZE = 200;
-const UPSERT_COLUMNS_COUNT = 38;
+const UPSERT_COLUMNS_COUNT = 42;
 
 function resolveAllEmails(e) {
   if (Array.isArray(e.all_emails)) {
@@ -388,6 +396,10 @@ function buildUpsertRowValues(e, runId, overwriteContacts) {
     e.source_contact || '',
     runId,
     wasEnriched ? new Date() : null,
+    e.email_verification_status || 'unknown',
+    Number(e.email_trust_score) || 0,
+    e.email_trust_grade || '',
+    e.ats_provider || '',
   ];
 }
 
@@ -409,7 +421,8 @@ function buildBatchUpsertSql(rowCount, overwriteParamIndex) {
       adresse_postale, code_postal, commune, effectif, tranche_effectif_code,
       categorie_entreprise, date_creation, est_siege_dans_rayon, distance_km,
       latitude, longitude, opposition_prospection, source_contact,
-      last_run_id, enriched_at
+      last_run_id, enriched_at,
+      email_verification_status, email_trust_score, email_trust_grade, ats_provider
     ) VALUES ${valueTuples.join(',\n')}
     ON CONFLICT (siren) DO UPDATE SET
       siret = COALESCE(NULLIF(EXCLUDED.siret, ''), companies.siret),
@@ -479,6 +492,19 @@ function buildBatchUpsertSql(rowCount, overwriteParamIndex) {
       END,
       last_run_id = COALESCE(EXCLUDED.last_run_id, companies.last_run_id),
       enriched_at = COALESCE(EXCLUDED.enriched_at, companies.enriched_at),
+      email_verification_status = CASE
+        WHEN EXCLUDED.email_verification_status <> 'unknown' THEN EXCLUDED.email_verification_status
+        ELSE companies.email_verification_status
+      END,
+      email_trust_score = CASE
+        WHEN EXCLUDED.email_trust_score > 0 THEN EXCLUDED.email_trust_score
+        ELSE companies.email_trust_score
+      END,
+      email_trust_grade = CASE
+        WHEN EXCLUDED.email_trust_grade <> '' THEN EXCLUDED.email_trust_grade
+        ELSE companies.email_trust_grade
+      END,
+      ats_provider = COALESCE(NULLIF(EXCLUDED.ats_provider, ''), companies.ats_provider),
       updated_at = NOW()
   `;
 }
@@ -593,6 +619,11 @@ export async function updateCompanyFields(siren, patch) {
     'site_web',
     'page_recrutement',
     'linkedin_url',
+    'next_followup_at',
+    'email_verification_status',
+    'email_trust_score',
+    'email_trust_grade',
+    'ats_provider',
   ];
   const sets = [];
   const params = [siren];
@@ -634,6 +665,55 @@ export async function deleteCompanies(sirens) {
 export async function deleteCompaniesWithoutEmail() {
   const res = await pool.query(`DELETE FROM companies WHERE BTRIM(email) = ''`);
   return res.rowCount || 0;
+}
+
+export async function getCompanyBySiren(siren) {
+  const res = await pool.query(`SELECT * FROM companies WHERE siren = $1 LIMIT 1`, [siren]);
+  return res.rows[0] ? mapDbRowToCompany(res.rows[0]) : null;
+}
+
+export async function saveCompanyInterviewBrief(siren, brief) {
+  const res = await pool.query(
+    `UPDATE companies
+     SET interview_brief_json = $2, updated_at = NOW()
+     WHERE siren = $1
+     RETURNING *`,
+    [siren, brief ? JSON.stringify(brief) : null]
+  );
+  return res.rows[0] ? mapDbRowToCompany(res.rows[0]) : null;
+}
+
+export async function attachJobOffersToCompany(siren, offers, { boostScore = 25, suggestedPoste = '' } = {}) {
+  const existing = await getCompanyBySiren(siren);
+  if (!existing) return null;
+  const currentOffers = Array.isArray(existing.job_offers) ? existing.job_offers : [];
+  const seenIds = new Set(currentOffers.map((o) => String(o.id || o.title)));
+  const merged = [...currentOffers];
+  for (const offer of offers) {
+    const key = String(offer.id || offer.title);
+    if (!seenIds.has(key)) {
+      seenIds.add(key);
+      merged.unshift(offer);
+    }
+  }
+  const nextScore = Math.min(100, Math.max(Number(existing.score || 0), Number(existing.score || 0) + boostScore));
+  let nextPriority = existing.priorite || 'C';
+  if (nextScore >= 70) nextPriority = 'A';
+  else if (nextScore >= 45) nextPriority = 'B';
+
+  const res = await pool.query(
+    `UPDATE companies
+     SET job_offers_json = $2,
+         is_hiring_tech = TRUE,
+         score = $3,
+         priorite = $4,
+         poste = COALESCE(NULLIF(poste, ''), $5),
+         updated_at = NOW()
+     WHERE siren = $1
+     RETURNING *`,
+    [siren, JSON.stringify(merged.slice(0, 15)), nextScore, nextPriority, String(suggestedPoste || '').trim()]
+  );
+  return res.rows[0] ? mapDbRowToCompany(res.rows[0]) : null;
 }
 
 /**
@@ -698,7 +778,8 @@ export async function getAnalyticsDashboardData() {
       SELECT * FROM (
         SELECT
           c.siren, c.nom_marque, c.raison_sociale, c.email, c.contact_name, c.secteur,
-          c.commune, c.score, c.priorite, c.status, c.poste, c.updated_at,
+          c.commune, c.score, c.priorite, c.status, c.poste, c.updated_at, c.next_followup_at,
+          (c.interview_brief_json IS NOT NULL) AS has_interview_brief,
           EXISTS (SELECT 1 FROM cover_letters cl WHERE cl.siren = c.siren) AS has_cover_letter,
           ROW_NUMBER() OVER (PARTITION BY c.status ORDER BY c.updated_at DESC, c.score DESC) AS rn
         FROM companies c
@@ -730,6 +811,8 @@ export async function getAnalyticsDashboardData() {
         status: row.status,
         poste: row.poste || '',
         has_cover_letter: Boolean(row.has_cover_letter),
+        has_interview_brief: Boolean(row.has_interview_brief),
+        next_followup_at: row.next_followup_at || null,
         updated_at: row.updated_at,
       });
     }

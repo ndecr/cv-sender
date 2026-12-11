@@ -1,4 +1,10 @@
-import { companyService, csvImportService } from '../../services/index.js';
+import {
+  batchAiService,
+  companyService,
+  csvImportService,
+  icsService,
+  interviewBriefService,
+} from '../../services/index.js';
 
 export async function list(req, res) {
   const result = await companyService.getPaginatedCompanies(req.query);
@@ -100,4 +106,49 @@ export async function removeBlacklist(req, res) {
 export async function getAnalytics(_req, res) {
   const analytics = await companyService.getAnalyticsDashboard();
   res.status(200).json(analytics);
+}
+
+export async function listActivities(req, res) {
+  const activities = await companyService.getCompanyActivitiesList(req.params.siren);
+  res.status(200).json({ activities });
+}
+
+export async function addActivity(req, res) {
+  const activity = await companyService.addCompanyActivityEntry(req.params.siren, req.body || {});
+  res.status(201).json({ activity });
+}
+
+export async function removeActivity(req, res) {
+  const result = await companyService.removeCompanyActivityEntry(req.params.siren, req.params.id);
+  res.status(200).json(result);
+}
+
+export async function downloadCalendarIcs(req, res) {
+  const company = await companyService.getCompanyBySirenOrThrow(req.params.siren);
+  const ics = icsService.buildInterviewIcs({
+    company,
+    dateIso: req.query.date ? String(req.query.date) : null,
+    durationMinutes: req.query.duration ? Number(req.query.duration) : 45,
+    title: req.query.title ? String(req.query.title) : '',
+  });
+  const slug = String(company.nom_marque || company.siren).replace(/[^a-zA-Z0-9_-]/g, '_');
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="suivi-${slug}.ics"`);
+  res.status(200).send(ics);
+}
+
+export async function getInterviewBrief(req, res) {
+  const payload = await interviewBriefService.getInterviewBriefForCompany(req.params.siren);
+  res.status(200).json(payload);
+}
+
+export async function generateInterviewBrief(req, res) {
+  const payload = await interviewBriefService.generateInterviewBriefForCompany(req.params.siren);
+  res.status(200).json(payload);
+}
+
+export async function aiReviewQueue(req, res) {
+  const sirens = Array.isArray(req.body?.sirens) ? req.body.sirens : [];
+  const payload = await batchAiService.getAiReviewQueue(sirens);
+  res.status(200).json(payload);
 }

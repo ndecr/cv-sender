@@ -2,25 +2,59 @@ import { useEffect, useState } from 'react';
 import {
   Ban,
   Briefcase,
+  Calendar,
   ExternalLink,
   FileDown,
   FileText,
   Linkedin,
   Mail,
+  MessageSquarePlus,
   Save,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
-import { useCompanyCoverLetter, useCompanyLogs, useDialogLifecycle } from '../../../hooks';
+import {
+  useCompanyCoverLetter,
+  useCompanyCrm,
+  useCompanyLogs,
+  useDialogLifecycle,
+  useUi,
+} from '../../../hooks';
 import {
   COMPANY_STATUS_OPTIONS,
   formatDateTimeFr,
   getPriorityBadgeClass,
 } from '../../../utils/scripts';
-import type { Company, CompanyStatus } from '../../../utils/types';
+import type { Company, CompanyActivityType, CompanyStatus, SelectOption } from '../../../utils/types';
 import { AppSelect } from '../appSelect';
+import { InterviewBriefModal } from '../interviewBriefModal';
 import './CompanyDrawer.scss';
+
+const ACTIVITY_TYPE_OPTIONS: SelectOption<CompanyActivityType>[] = [
+  { value: 'note', label: 'Note' },
+  { value: 'call', label: 'Appel' },
+  { value: 'interview', label: 'Entretien' },
+];
+
+const ACTIVITY_BADGE_LABELS: Record<CompanyActivityType, string> = {
+  note: 'Note',
+  call: 'Appel',
+  interview: 'Entretien',
+  email_sent: 'Email envoyé',
+  email_reply: 'Réponse IMAP',
+  email_bounce: 'Bounce',
+  status_change: 'Statut',
+  job_offer: 'Offre active',
+};
+
+function toDatetimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 
 interface CompanyDrawerProps {
   company: Company | null;
@@ -38,9 +72,14 @@ export function CompanyDrawer({
   onBlacklistCompany,
 }: CompanyDrawerProps) {
   const { dialogRef, handleBackdropClick } = useDialogLifecycle(Boolean(company), onClose);
+  const { notify } = useUi();
   const { logs } = useCompanyLogs(company?.siren ?? null);
+  const crm = useCompanyCrm(company?.siren ?? null);
   const [draft, setDraft] = useState<Partial<Company>>({});
   const [saving, setSaving] = useState(false);
+  const [briefOpen, setBriefOpen] = useState(false);
+  const [actType, setActType] = useState<CompanyActivityType>('note');
+  const [actContent, setActContent] = useState('');
 
   const cl = useCompanyCoverLetter(company?.siren ?? null, (_siren, icebreaker) => {
     setDraft((prev) => ({ ...prev, icebreaker }));
@@ -76,8 +115,21 @@ export function CompanyDrawer({
       status: company.status,
       notes: company.notes || '',
       icebreaker: company.icebreaker || '',
+      next_followup_at: company.next_followup_at || null,
     });
   }, [company]);
+
+  const handleOpenBrief = () => {
+    if (!company) return;
+    setBriefOpen(true);
+    void crm.loadBrief(company.siren);
+  };
+
+  const handleAddActivity = async () => {
+    if (!actContent.trim()) return;
+    await crm.addActivity({ type: actType, content: actContent.trim() });
+    setActContent('');
+  };
 
   const handleSave = async () => {
     if (!company) return;
@@ -301,6 +353,64 @@ export function CompanyDrawer({
                 </div>
               </div>
 
+              <div className="field-grid">
+                <div className="field">
+                  <label htmlFor="d-followup-at">Prochain suivi / Entretien</label>
+                  <input
+                    id="d-followup-at"
+                    className="input input-sm"
+                    type="datetime-local"
+                    value={toDatetimeLocalValue(draft.next_followup_at)}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        next_followup_at: e.target.value ? new Date(e.target.value).toISOString() : null,
+                      })
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Actions entretien &amp; calendrier</label>
+                  <div className="action-group">
+                    <a
+                      className="btn btn-xs"
+                      href={crm.getCalendarIcsUrl(company.siren, draft.next_followup_at || undefined)}
+                      title="Exporter l’événement (.ics)"
+                    >
+                      <Calendar size={12} />
+                      Export .ics
+                    </a>
+                    <button type="button" className="btn btn-xs" onClick={handleOpenBrief}>
+                      <Briefcase size={12} />
+                      Brief entretien IA
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {Array.isArray(company.job_offers) && company.job_offers.length > 0 && (
+                <div className="crm-offers-box">
+                  <div className="detail-meta-label">
+                    Offres actives détectées ({company.job_offers.length})
+                  </div>
+                  {company.job_offers.map((offer) => (
+                    <div key={offer.id || offer.title} className="crm-offer-item">
+                      <div>
+                        <strong>{offer.title}</strong>
+                        <div className="field-hint">
+                          {[offer.contractType, offer.salary, offer.location].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                      {offer.url && (
+                        <a href={offer.url} target="_blank" rel="noreferrer" className="link-btn">
+                          <ExternalLink size={12} />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <div className="field">
                 <label htmlFor="d-notes">Notes personnelles</label>
                 <textarea
@@ -434,6 +544,67 @@ export function CompanyDrawer({
               )}
             </div>
 
+            <div className="crm-timeline-box">
+              <div className="cover-letter-head">
+                <strong>
+                  <MessageSquarePlus size={14} className="crm-title-icon" />
+                  Journal CRM ({crm.activities.length})
+                </strong>
+              </div>
+              <div className="crm-add-row">
+                <AppSelect<CompanyActivityType>
+                  ariaLabel="Type d’activité CRM"
+                  size="sm"
+                  minWidth={112}
+                  value={actType}
+                  options={ACTIVITY_TYPE_OPTIONS}
+                  onChange={setActType}
+                />
+                <input
+                  className="input input-sm crm-add-input"
+                  placeholder="Note d’appel, retour RH, prochain objectif…"
+                  value={actContent}
+                  onChange={(e) => setActContent(e.target.value)}
+                />
+                <button
+                  type="button"
+                  className="btn btn-xs btn-primary"
+                  disabled={crm.submittingActivity || !actContent.trim()}
+                  onClick={() => void handleAddActivity()}
+                >
+                  Ajouter
+                </button>
+              </div>
+              {crm.activities.length === 0 ? (
+                <div className="field-hint">
+                  Aucune activité enregistrée (envois, réponses IMAP, appels, notes).
+                </div>
+              ) : (
+                <div className="crm-timeline-list">
+                  {crm.activities.map((act) => (
+                    <div key={act.id} className="crm-timeline-item">
+                      <div className="crm-timeline-head">
+                        <span className="badge badge-sector">
+                          {ACTIVITY_BADGE_LABELS[act.type] || act.type}
+                        </span>
+                        <span className="field-hint">{formatDateTimeFr(act.createdAt)}</span>
+                        <button
+                          type="button"
+                          className="link-btn crm-del-btn"
+                          title="Supprimer cette activité"
+                          onClick={() => void crm.removeActivity(act.id)}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
+                      {act.title && <div className="crm-timeline-title">{act.title}</div>}
+                      {act.content && <div className="crm-timeline-content">{act.content}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {logs.length > 0 && (
               <div>
                 <div className="detail-meta-label" style={{ marginBottom: '0.4rem' }}>
@@ -496,6 +667,22 @@ export function CompanyDrawer({
             </button>
           </div>
         </div>
+      )}
+
+      {company && (
+        <InterviewBriefModal
+          open={briefOpen}
+          companyName={company.nom_marque || company.raison_sociale}
+          brief={crm.brief}
+          loading={crm.loadingBrief}
+          generating={crm.generatingBrief}
+          onClose={() => setBriefOpen(false)}
+          onGenerate={() => void crm.generateBrief(company.siren)}
+          onCopy={(text) => {
+            void navigator.clipboard.writeText(text);
+            notify('success', 'Brief d’entretien copié.');
+          }}
+        />
       )}
     </dialog>
   );

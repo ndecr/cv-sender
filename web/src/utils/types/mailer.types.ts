@@ -48,6 +48,51 @@ export interface SenderProfile {
   cvParsed: CandidateParsedProfile | null;
   linkedinData: CandidateParsedProfile | null;
   signatureFilename: string;
+  warmupEnabled?: boolean;
+  warmupStartDate?: string | null;
+  activePersonaId?: number | null;
+}
+
+export interface CandidatePersona {
+  id: number;
+  name: string;
+  defaultPoste: string;
+  cvFilename: string;
+  cvParsed: CandidateParsedProfile | null;
+  stackKeywords: string;
+  defaultTemplateId: number | null;
+  isDefault: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface DeliverabilityCheck {
+  id: string;
+  status: 'ok' | 'warn' | 'error';
+  label: string;
+  tip: string;
+}
+
+export interface DomainDeliverabilityAudit {
+  domain: string;
+  isConsumerProvider: boolean;
+  score: number;
+  grade: 'A' | 'B' | 'C' | 'D';
+  checks: DeliverabilityCheck[];
+}
+
+export interface WarmupStatus {
+  effectiveLimit: number;
+  configuredLimit: number;
+  warmupActive: boolean;
+  warmupDay: number;
+  stageLabel: string;
+}
+
+export interface SpamCheckReport {
+  score: number;
+  grade: 'A' | 'B' | 'C' | 'D';
+  checks: DeliverabilityCheck[];
 }
 
 export interface CoverLetter {
@@ -113,6 +158,7 @@ export interface EmailLogEntry {
   attachments_json: string[];
   status: 'sent' | 'failed';
   is_followup: boolean;
+  followup_step?: number;
   template_name: string;
   message_id: string | null;
   error_code: string | null;
@@ -130,6 +176,8 @@ export interface EmailLogsStats {
   failed: number;
   replied: number;
   followupReadyCount: number;
+  followupStep1Count?: number;
+  followupStep2Count?: number;
 }
 
 export interface PaginatedEmailLogsResponse {
@@ -137,9 +185,11 @@ export interface PaginatedEmailLogsResponse {
   pagination: PaginationMeta;
   stats: EmailLogsStats;
   followupReadySirens: string[];
+  followupStep1Sirens?: string[];
+  followupStep2Sirens?: string[];
 }
 
-export type EmailLogStatusFilter = 'all' | 'sent' | 'failed' | 'followup_ready';
+export type EmailLogStatusFilter = 'all' | 'sent' | 'failed' | 'followup_ready' | 'followup_step2';
 
 export interface StartCampaignParams {
   sirens: string[];

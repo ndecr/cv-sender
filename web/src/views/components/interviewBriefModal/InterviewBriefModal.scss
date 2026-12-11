@@ -1,0 +1,73 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.interview-brief-dialog {
+  width: min(820px, 95vw);
+}
+
+.brief-icon {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
+.brief-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.brief-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.brief-section {
+  @include mixins.subtle-box;
+  padding: 0.75rem 0.9rem;
+}
+
+.brief-section h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.82rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.brief-section p {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.brief-section ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.brief-pitch {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.brief-qa-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.brief-qa-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.84rem;
+}

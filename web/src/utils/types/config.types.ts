@@ -85,6 +85,10 @@ export interface ImapStatus {
 export interface DailyQuota {
   sentToday: number;
   dailyLimit: number;
+  configuredLimit?: number;
+  warmupActive?: boolean;
+  warmupDay?: number;
+  stageLabel?: string;
 }
 
 export interface DbStatus {
@@ -123,6 +127,12 @@ export interface AppConfig {
     available: boolean;
     executablePath: string;
   };
+  franceTravail?: {
+    configured: boolean;
+  };
+  lba?: {
+    configured: boolean;
+  };
   smtp: SmtpStatus;
   imap?: ImapStatus;
   dailyQuota: DailyQuota;
@@ -157,6 +167,12 @@ export interface SafeEnvSettings {
   IMAP_PASSWORD_MASKED: string;
   LINKEDIN_API_TOKEN_SET: boolean;
   LINKEDIN_API_TOKEN_MASKED: string;
+  FRANCE_TRAVAIL_CLIENT_ID_SET?: boolean;
+  FRANCE_TRAVAIL_CLIENT_ID_MASKED?: string;
+  FRANCE_TRAVAIL_CLIENT_SECRET_SET?: boolean;
+  FRANCE_TRAVAIL_CLIENT_SECRET_MASKED?: string;
+  LBA_API_KEY_SET?: boolean;
+  LBA_API_KEY_MASKED?: string;
   DELAY_MIN_MS: number;
   DELAY_MAX_MS: number;
   SERPER_API_KEY_SET: boolean;

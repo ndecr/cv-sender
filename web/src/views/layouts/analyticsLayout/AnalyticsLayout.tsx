@@ -1,8 +1,9 @@
-import { BarChart3, FileText, Kanban, RefreshCw } from 'lucide-react';
-import { useAnalytics } from '../../../hooks';
-import { COMPANY_STATUS_OPTIONS, getPriorityBadgeClass } from '../../../utils/scripts';
+import { useState } from 'react';
+import { BarChart3, Briefcase, Calendar, FileText, Kanban, RefreshCw } from 'lucide-react';
+import { useAnalytics, useCompanyCrm, useUi } from '../../../hooks';
+import { COMPANY_STATUS_OPTIONS, formatDateTimeFr, getPriorityBadgeClass } from '../../../utils/scripts';
 import type { CompanyStatus, KanbanCard } from '../../../utils/types';
-import { AppSelect } from '../../components';
+import { AppSelect, InterviewBriefModal } from '../../components';
 import './AnalyticsLayout.scss';
 
 const KANBAN_COLUMNS: Array<{
@@ -22,6 +23,19 @@ function pct(part: number, total: number): string {
 
 export function AnalyticsLayout() {
   const { data, loading, handleRefresh, handleMoveCard } = useAnalytics();
+  const { notify } = useUi();
+  const [briefSiren, setBriefSiren] = useState<string | null>(null);
+  const crm = useCompanyCrm(null);
+
+  const handleOpenBrief = (siren: string) => {
+    setBriefSiren(siren);
+    void crm.loadBrief(siren);
+  };
+
+  const handleCopyBrief = (text: string) => {
+    void navigator.clipboard.writeText(text);
+    notify('success', 'Fiche d’entretien copiée dans le presse-papiers.');
+  };
 
   if (!data) {
     return (
@@ -122,6 +136,30 @@ export function AnalyticsLayout() {
                             {card.secteur} · {card.commune}
                           </div>
                           {card.email && <div className="field-hint kanban-card-email">{card.email}</div>}
+                          {card.next_followup_at && (
+                            <div className="field-hint kanban-card-date">
+                              <Calendar size={11} /> {formatDateTimeFr(card.next_followup_at)}
+                            </div>
+                          )}
+                          <div className="kanban-card-actions">
+                            <button
+                              type="button"
+                              className="btn btn-xs"
+                              onClick={() => handleOpenBrief(card.siren)}
+                              title="Ouvrir ou générer le brief d’entretien IA"
+                            >
+                              <Briefcase size={11} />
+                              {card.has_interview_brief ? 'Brief IA ✓' : 'Brief IA'}
+                            </button>
+                            <a
+                              className="btn btn-xs"
+                              href={crm.getCalendarIcsUrl(card.siren, card.next_followup_at || undefined)}
+                              title="Télécharger l’événement calendrier (.ics)"
+                            >
+                              <Calendar size={11} />
+                              .ics
+                            </a>
+                          </div>
                           <div className="kanban-card-footer">
                             <AppSelect<CompanyStatus>
                               ariaLabel={`Déplacer ${card.nom_marque}`}
@@ -237,6 +275,19 @@ export function AnalyticsLayout() {
           </section>
         </div>
       </div>
+
+      <InterviewBriefModal
+        open={Boolean(briefSiren)}
+        companyName={crm.briefCompanyName}
+        brief={crm.brief}
+        loading={crm.loadingBrief}
+        generating={crm.generatingBrief}
+        onClose={() => setBriefSiren(null)}
+        onGenerate={() => {
+          if (briefSiren) void crm.generateBrief(briefSiren);
+        }}
+        onCopy={handleCopyBrief}
+      />
     </section>
   );
 }

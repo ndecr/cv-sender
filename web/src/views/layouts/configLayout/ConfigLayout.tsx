@@ -1,9 +1,12 @@
-import { useConfigForm } from '../../../hooks';
+import { useEffect } from 'react';
+import { useConfigForm, useDeliverability, usePersonas } from '../../../hooks';
 import {
   CandidateKnowledgeCard,
   DataMaintenanceCard,
+  DeliverabilityCard,
   EnvKeysConfigCard,
   LlmConfigCard,
+  PersonasConfigCard,
   ProfileConfigCard,
   SmtpConfigCard,
 } from '../../components';
@@ -11,6 +14,13 @@ import './ConfigLayout.scss';
 
 export function ConfigLayout() {
   const c = useConfigForm();
+  const deliv = useDeliverability();
+  const personas = usePersonas();
+
+  const attachmentsKey = c.attachments.map((a) => a.filename).join('|');
+  useEffect(() => {
+    void personas.loadPersonas();
+  }, [attachmentsKey, c.profileDraft?.cvFilename, personas.loadPersonas]);
 
   return (
     <div className="config-grid">
@@ -26,6 +36,18 @@ export function ConfigLayout() {
           onSaveProfile={c.handleSaveProfile}
           onFileUpload={(file) => void c.handleFileUpload(file)}
           onDeleteAttachment={(filename) => void c.handleDeleteAttachment(filename)}
+        />
+
+        <PersonasConfigCard
+          personas={personas.personas}
+          activePersonaId={personas.activePersonaId}
+          attachments={c.attachments}
+          busyId={personas.busyId}
+          onCreatePersona={personas.createPersona}
+          onActivatePersona={(id) => void personas.activatePersona(id)}
+          onUpdatePersonaCv={(id, filename) => void personas.updatePersonaCv(id, filename)}
+          onParsePersonaCv={(id, filename) => void personas.parsePersonaCv(id, filename)}
+          onDeletePersona={(id) => void personas.removePersona(id)}
         />
 
         <CandidateKnowledgeCard
@@ -73,6 +95,13 @@ export function ConfigLayout() {
           onSaveSmtp={c.handleSaveSmtp}
           onVerifySmtp={() => void c.handleVerifySmtp()}
           onVerifyImap={() => void c.handleVerifyImap()}
+        />
+
+        <DeliverabilityCard
+          dnsAudit={deliv.dnsAudit}
+          warmup={deliv.warmup}
+          auditing={deliv.auditingDns}
+          onRunAudit={() => void deliv.runDnsAudit()}
         />
 
         <EnvKeysConfigCard

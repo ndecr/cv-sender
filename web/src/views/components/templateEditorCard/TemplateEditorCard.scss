@@ -102,3 +102,65 @@
   color: var(--brand-text);
   font-weight: 600;
 }
+
+.spam-report-box {
+  @include mixins.subtle-box;
+  padding: 0.65rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.spam-report-head {
+  @include mixins.flex-between(0.5rem);
+  font-size: 0.8rem;
+}
+
+.spam-grade {
+  font-weight: 700;
+}
+
+.spam-grade-a {
+  background: rgba(16, 185, 129, 0.16);
+  color: #10b981;
+}
+
+.spam-grade-b {
+  background: rgba(59, 130, 246, 0.16);
+  color: #3b82f6;
+}
+
+.spam-grade-c {
+  background: rgba(245, 158, 11, 0.18);
+  color: #d97706;
+}
+
+.spam-grade-d {
+  background: rgba(239, 68, 68, 0.16);
+  color: #ef4444;
+}
+
+.spam-checks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.spam-check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.75rem;
+}
+
+.spam-check-ok {
+  color: #10b981;
+}
+
+.spam-check-warn {
+  color: #d97706;
+}
+
+.spam-check-error {
+  color: #ef4444;
+}

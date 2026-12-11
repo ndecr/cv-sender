@@ -23,6 +23,10 @@ export interface Company {
   email: string;
   all_emails: string[];
   mx_valid: boolean | null;
+  email_verification_status?: 'verified' | 'catch_all' | 'invalid' | 'mx_only' | 'unknown';
+  email_trust_score?: number;
+  email_trust_grade?: string;
+  ats_provider?: string;
   telephone: string;
   site_web: string;
   page_recrutement: string;
@@ -48,7 +52,79 @@ export interface Company {
   last_sent_at: string | null;
   icebreaker?: string;
   has_cover_letter?: boolean;
+  has_interview_brief?: boolean;
+  interview_brief?: InterviewBrief | null;
+  job_offers?: CompanyJobOffer[];
+  next_followup_at?: string | null;
   email_duplicate_count?: number;
+}
+
+export interface CompanyJobOffer {
+  id: string;
+  title: string;
+  contractType: string;
+  salary: string;
+  location: string;
+  url: string;
+  publishedAt: string;
+  source: string;
+}
+
+export type CompanyActivityType =
+  | 'note'
+  | 'call'
+  | 'interview'
+  | 'email_sent'
+  | 'email_reply'
+  | 'email_bounce'
+  | 'status_change'
+  | 'job_offer';
+
+export interface CompanyActivity {
+  id: number;
+  companySiren: string;
+  type: CompanyActivityType;
+  title: string;
+  content: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface InterviewBriefQuestion {
+  question: string;
+  suggestedAnswer: string;
+}
+
+export interface InterviewBrief {
+  companySummary: string;
+  pitch30s: string;
+  keyArguments: string[];
+  likelyQuestions: InterviewBriefQuestion[];
+  questionsToAsk: string[];
+  watchouts: string[];
+  generatedBy: string;
+  generatedAt: string;
+}
+
+export interface AiReviewItem {
+  siren: string;
+  nom_marque: string;
+  email: string;
+  contact_name: string;
+  poste: string;
+  commune: string;
+  secteur: string;
+  icebreaker: string;
+  coverLetter: {
+    siren: string;
+    subject: string;
+    salutation: string;
+    paragraphs: string[];
+    companyResearch: string;
+    pdfFilename: string;
+    generatedBy: string;
+    updatedAt?: string;
+  } | null;
 }
 
 export interface CompanyStats {
@@ -166,6 +242,8 @@ export interface KanbanCard {
   status: CompanyStatus;
   poste: string;
   has_cover_letter: boolean;
+  has_interview_brief?: boolean;
+  next_followup_at?: string | null;
   updated_at: string;
 }
 

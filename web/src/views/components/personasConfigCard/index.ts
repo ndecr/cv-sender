@@ -1,0 +1,1 @@
+export { PersonasConfigCard } from './PersonasConfigCard';

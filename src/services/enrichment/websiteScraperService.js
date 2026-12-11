@@ -5,6 +5,7 @@ import {
   JOB_EMAIL_EXACT_REGEX,
   JOB_EMAIL_PARTIAL_REGEX,
 } from '../../utils/index.js';
+import { isLikelyWebAgencyEmail } from './emailReliabilityService.js';
 
 export { isJobEmail };
 
@@ -62,7 +63,24 @@ const EMAIL_BLACKLIST_PREFIXES = [
 const EMAIL_FILE_EXT_REGEX = /\.(png|jpe?g|gif|svg|webp|ico|css|js|woff2?|ttf|eot|pdf|mp4|zip)$/i;
 
 const CONTACT_LINK_REGEX =
-  /contact|nous-contacter|contacter|mentions-legales|mentions_legales|mentions|legal|a-propos|qui-sommes|coordonnees/i;
+  /contact|nous-contacter|contacter|mentions-legales|mentions_legales|mentions|legal|politique-de-confidentialite|confidentialite|cgv|cgu|rgpd|dpo|donnees-personnelles|a-propos|qui-sommes|coordonnees|equipe/i;
+
+const ATS_PORTAL_PATTERNS = [
+  { provider: 'Welcome to the Jungle', regex: /https?:\/\/(?:www\.)?(?:welcometothejungle\.com\/[a-z]{2}\/companies\/[^\s"'<>]+|welcomekit\.co\/[^\s"'<>]+)/i },
+  { provider: 'Teamtailor', regex: /https?:\/\/[a-z0-9-]+\.teamtailor\.com[^\s"'<>]*/i },
+  { provider: 'Lever', regex: /https?:\/\/jobs\.lever\.co\/[a-z0-9._-]+[^\s"'<>]*/i },
+  { provider: 'Greenhouse', regex: /https?:\/\/(?:boards|job-boards)\.greenhouse\.io\/[a-z0-9._-]+[^\s"'<>]*/i },
+  { provider: 'SmartRecruiters', regex: /https?:\/\/(?:jobs|careers)\.smartrecruiters\.com\/[a-z0-9._-]+[^\s"'<>]*/i },
+  { provider: 'Workable', regex: /https?:\/\/apply\.workable\.com\/[a-z0-9._-]+[^\s"'<>]*/i },
+  { provider: 'Flatchr', regex: /https?:\/\/[a-z0-9-]+\.flatchr\.io[^\s"'<>]*/i },
+  { provider: 'Taleez', regex: /https?:\/\/(?:[a-z0-9-]+\.)?taleez\.com\/(?:apply|careers)\/[^\s"'<>]*/i },
+  { provider: 'Recruitee', regex: /https?:\/\/[a-z0-9-]+\.recruitee\.com[^\s"'<>]*/i },
+  { provider: 'BambooHR', regex: /https?:\/\/[a-z0-9-]+\.bamboohr\.com\/(?:careers|jobs)[^\s"'<>]*/i },
+  { provider: 'Beetween', regex: /https?:\/\/[a-z0-9-]+\.beetween\.com[^\s"'<>]*/i },
+];
+
+const SITEMAP_MAX_BYTES = 250_000;
+const FALLBACK_LEGAL_PATHS = ['/mentions-legales', '/contact', '/recrutement'];
 
 const JOB_LINK_TERMS = [
   'recrutement',
@@ -110,10 +128,14 @@ function isValidBusinessEmail(email) {
   return true;
 }
 
-function scoreEmail(email, siteHostname, jobMode = false) {
+function scoreEmail(email, siteHostname, jobMode = false, companyName = '') {
   const lower = email.toLowerCase();
   const [local, domain] = lower.split('@');
   let score = 0;
+
+  if (isLikelyWebAgencyEmail(lower, siteHostname, companyName)) {
+    return -90;
+  }
 
   if (jobMode) {
     // Mode recherche d'emploi : priorité maximale aux emails RH / recrutement / direction
@@ -173,7 +195,7 @@ function stripTagsLinear(html) {
   return out;
 }
 
-export function extractEmailsFromHtml(html, siteHostname = '', jobMode = false) {
+export function extractEmailsFromHtml(html, siteHostname = '', jobMode = false, companyName = '') {
   const decoded = decodeBasicEntities(html);
   const found = new Set();
 
@@ -200,9 +222,132 @@ export function extractEmailsFromHtml(html, siteHostname = '', jobMode = false) 
     if (isValidBusinessEmail(candidate)) found.add(candidate);
   }
 
-  return [...found].sort(
-    (a, b) => scoreEmail(b, siteHostname, jobMode) - scoreEmail(a, siteHostname, jobMode)
+  const nonAgency = [...found].filter((e) => !isLikelyWebAgencyEmail(e, siteHostname, companyName));
+  const pool = nonAgency.length > 0 ? nonAgency : [...found];
+  return pool.sort(
+    (a, b) => scoreEmail(b, siteHostname, jobMode, companyName) - scoreEmail(a, siteHostname, jobMode, companyName)
   );
+}
+
+function collectJsonLdContacts(node, out) {
+  if (!node || typeof node !== 'object') return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectJsonLdContacts(item, out);
+    return;
+  }
+
+  if (typeof node.email === 'string') {
+    const clean = node.email.replace(/^mailto:/i, '').trim().toLowerCase();
+    if (isValidBusinessEmail(clean)) out.emails.add(clean);
+  }
+  if (typeof node.telephone === 'string') {
+    const phone = normalizeFrenchPhone(node.telephone);
+    if (phone) out.phones.add(phone);
+  }
+  if (node.sameAs) {
+    const sameList = Array.isArray(node.sameAs) ? node.sameAs : [node.sameAs];
+    for (const url of sameList) {
+      if (typeof url === 'string' && /linkedin\.com\/company\//i.test(url) && !out.linkedinUrl) {
+        let cleaned = url;
+        while (cleaned.endsWith('/')) cleaned = cleaned.slice(0, -1);
+        out.linkedinUrl = cleaned;
+      }
+    }
+  }
+  if (node.contactPoint) collectJsonLdContacts(node.contactPoint, out);
+  if (node['@graph']) collectJsonLdContacts(node['@graph'], out);
+}
+
+/**
+ * Parse les blocs <script type="application/ld+json"> (schema.org Organization / LocalBusiness).
+ */
+export function extractStructuredDataFromHtml(html) {
+  const out = { emails: new Set(), phones: new Set(), linkedinUrl: '' };
+  const lower = String(html || '').toLowerCase();
+  let searchFrom = 0;
+
+  while (searchFrom < lower.length) {
+    const openIdx = lower.indexOf('application/ld+json', searchFrom);
+    if (openIdx < 0) break;
+    const tagEnd = lower.indexOf('>', openIdx);
+    if (tagEnd < 0) break;
+    const closeIdx = lower.indexOf('</script>', tagEnd + 1);
+    if (closeIdx < 0) break;
+
+    const rawJson = html.slice(tagEnd + 1, closeIdx).trim();
+    searchFrom = closeIdx + 9;
+    if (!rawJson || rawJson.length > 100_000) continue;
+    try {
+      const parsed = JSON.parse(rawJson);
+      collectJsonLdContacts(parsed, out);
+    } catch {
+      // JSON-LD mal formé ignoré
+    }
+  }
+
+  return {
+    emails: [...out.emails],
+    phones: [...out.phones],
+    linkedinUrl: out.linkedinUrl,
+  };
+}
+
+/**
+ * Détecte la présence d'un portail ATS public (Welcome to the Jungle, Teamtailor, Lever, Greenhouse, Taleez...).
+ */
+export function detectAtsPortal(html) {
+  const text = String(html || '');
+  for (const entry of ATS_PORTAL_PATTERNS) {
+    const match = entry.regex.exec(text);
+    if (match) {
+      let cleanUrl = match[0];
+      while (cleanUrl.length > 0 && '),.;'.includes(cleanUrl[cleanUrl.length - 1])) {
+        cleanUrl = cleanUrl.slice(0, -1);
+      }
+      return { atsProvider: entry.provider, atsUrl: cleanUrl };
+    }
+  }
+  return { atsProvider: '', atsUrl: '' };
+}
+
+/**
+ * Lit /sitemap.xml (1 requête rapide) pour découvrir les pages /mentions-legales, /cgv, /contact, /recrutement.
+ */
+export async function discoverSitemapTargetUrls(baseUrl, jobMode = false, signal = null) {
+  if (signal?.aborted) return [];
+  try {
+    const sitemapUrl = new URL('/sitemap.xml', baseUrl).href;
+    const res = await fetchWithRetry(sitemapUrl, { timeoutMs: 4000, retries: 0, signal });
+    if (!res.ok) return [];
+    const xml = (await res.text()).slice(0, SITEMAP_MAX_BYTES);
+    const locRegex = /<loc>\s*(https?:\/\/[^<\s]+)\s*<\/loc>/gi;
+    const targets = [];
+    const seen = new Set();
+    let match;
+
+    while ((match = locRegex.exec(xml)) !== null) {
+      const href = match[1].trim();
+      if (seen.has(href)) continue;
+      const isJobLink = matchesJobLink(href);
+      const isContactLink = CONTACT_LINK_REGEX.test(href);
+      if (!isContactLink && !(jobMode && isJobLink)) continue;
+      try {
+        const parsed = new URL(href);
+        if (parsed.hostname !== baseUrl.hostname) continue;
+        seen.add(href);
+        let priority = 2;
+        if (jobMode && isJobLink) priority = 0;
+        else if (/contact|mentions/i.test(href)) priority = 1;
+        targets.push({ href, priority, isJobLink });
+      } catch {
+        // URL invalide
+      }
+    }
+    targets.sort((a, b) => a.priority - b.priority);
+    return targets.slice(0, 4);
+  } catch {
+    return [];
+  }
 }
 
 export function extractPhonesFromHtml(html) {
@@ -396,10 +541,26 @@ function isEmailGoalMet(emails, needEmail, jobMode) {
   return jobMode ? [...emails].some(isJobEmail) : emails.size > 0;
 }
 
-function mergeHtmlContactsIntoCrawl(state, html, hostname, jobMode, stackKeywords) {
-  for (const e of extractEmailsFromHtml(html, hostname, jobMode)) state.emails.add(e);
+function mergeHtmlContactsIntoCrawl(state, html, hostname, jobMode, stackKeywords, companyName = '') {
+  for (const e of extractEmailsFromHtml(html, hostname, jobMode, companyName)) state.emails.add(e);
   for (const p of extractPhonesFromHtml(html)) state.phones.add(p);
+
+  const jsonLd = extractStructuredDataFromHtml(html);
+  for (const e of jsonLd.emails) {
+    if (!isLikelyWebAgencyEmail(e, hostname, companyName)) state.emails.add(e);
+  }
+  for (const p of jsonLd.phones) state.phones.add(p);
+  if (!state.linkedinUrl && jsonLd.linkedinUrl) state.linkedinUrl = jsonLd.linkedinUrl;
   if (!state.linkedinUrl) state.linkedinUrl = extractLinkedinCompanyUrl(html);
+
+  if (!state.atsProvider) {
+    const ats = detectAtsPortal(html);
+    if (ats.atsProvider) {
+      state.atsProvider = ats.atsProvider;
+      state.atsUrl = ats.atsUrl;
+    }
+  }
+
   const subKws = detectStackKeywords(html, stackKeywords);
   for (const kw of subKws) state.keywordSet.add(kw);
   return subKws;
@@ -408,7 +569,7 @@ function mergeHtmlContactsIntoCrawl(state, html, hostname, jobMode, stackKeyword
 async function crawlTargetSubPages(
   subPages,
   state,
-  { hostname, needEmail, needPhone, jobMode, stackKeywords, signal = null }
+  { hostname, companyName = '', needEmail, needPhone, jobMode, stackKeywords, signal = null }
 ) {
   let jobPageMatchedTech = false;
 
@@ -425,7 +586,7 @@ async function crawlTargetSubPages(
     if (!sub) continue;
 
     state.textParts.push(`[PAGE ${subItem.href}]\n${htmlToCompactText(sub.html, 2500)}`);
-    const subKws = mergeHtmlContactsIntoCrawl(state, sub.html, hostname, jobMode, stackKeywords);
+    const subKws = mergeHtmlContactsIntoCrawl(state, sub.html, hostname, jobMode, stackKeywords, companyName);
     if (subItem.isJobLink && subKws.length > 0) {
       jobPageMatchedTech = true;
     }
@@ -435,14 +596,15 @@ async function crawlTargetSubPages(
 }
 
 /**
- * Visite un site web public (accueil + pages recrutement/contact/mentions légales)
- * pour extraire emails, téléphone, lien LinkedIn, page recrutement, mots-clés et digest texte pour LLM.
+ * Visite un site web public (accueil + sitemap.xml + pages recrutement/contact/mentions légales LCEN)
+ * pour extraire emails, JSON-LD, portail ATS, téléphone, LinkedIn, mots-clés et digest texte pour LLM.
  */
 export async function scrapeWebsiteContacts(websiteUrl, options = {}) {
   const {
     needEmail = true,
     needPhone = true,
     jobMode = false,
+    companyName = '',
     stackKeywords = DEFAULT_STACK_KEYWORDS,
     signal = null,
   } = options;
@@ -452,6 +614,7 @@ export async function scrapeWebsiteContacts(websiteUrl, options = {}) {
     allEmails: [],
     phone: '',
     jobPageUrl: '',
+    atsProvider: '',
     linkedinUrl: '',
     matchedKeywords: [],
     isHiringTech: false,
@@ -476,13 +639,36 @@ export async function scrapeWebsiteContacts(websiteUrl, options = {}) {
     emails: new Set(),
     phones: new Set(),
     linkedinUrl: '',
+    atsProvider: '',
+    atsUrl: '',
     keywordSet: new Set(),
     textParts: [`[ACCUEIL ${finalBase.href}]\n${htmlToCompactText(home.html, 3000)}`],
   };
-  mergeHtmlContactsIntoCrawl(state, home.html, finalBase.hostname, jobMode, stackKeywords);
+  mergeHtmlContactsIntoCrawl(state, home.html, finalBase.hostname, jobMode, stackKeywords, companyName);
 
   const subPages = extractInternalTargetUrls(home.html, finalBase, jobMode);
-  const firstJobPage = subPages.find((u) => u.isJobLink)?.href || '';
+  const seenSubHrefs = new Set(subPages.map((u) => u.href));
+
+  if (!isEmailGoalMet(state.emails, needEmail, jobMode) && subPages.length < 3) {
+    const sitemapUrls = await discoverSitemapTargetUrls(finalBase, jobMode, signal);
+    for (const s of sitemapUrls) {
+      if (!seenSubHrefs.has(s.href)) {
+        seenSubHrefs.add(s.href);
+        subPages.push(s);
+      }
+    }
+    if (subPages.length === 0) {
+      for (const relPath of FALLBACK_LEGAL_PATHS) {
+        const href = new URL(relPath, finalBase).href;
+        if (!seenSubHrefs.has(href)) {
+          seenSubHrefs.add(href);
+          subPages.push({ href, priority: 2, isJobLink: relPath === '/recrutement' });
+        }
+      }
+    }
+  }
+
+  const firstJobPage = state.atsUrl || subPages.find((u) => u.isJobLink)?.href || '';
 
   const shouldCrawlSubs =
     !isEmailGoalMet(state.emails, needEmail, jobMode) ||
@@ -491,8 +677,9 @@ export async function scrapeWebsiteContacts(websiteUrl, options = {}) {
     !state.linkedinUrl;
 
   const jobPageMatchedTech = shouldCrawlSubs
-    ? await crawlTargetSubPages(subPages, state, {
+    ? await crawlTargetSubPages(subPages.slice(0, 6), state, {
         hostname: finalBase.hostname,
+        companyName,
         needEmail,
         needPhone,
         jobMode,
@@ -501,18 +688,29 @@ export async function scrapeWebsiteContacts(websiteUrl, options = {}) {
       })
     : false;
 
-  const sortedEmails = [...state.emails].sort(
-    (a, b) => scoreEmail(b, finalBase.hostname, jobMode) - scoreEmail(a, finalBase.hostname, jobMode)
+  const cleanEmails = [...state.emails].filter(
+    (e) => !isLikelyWebAgencyEmail(e, finalBase.hostname, companyName)
+  );
+  const candidateEmails = cleanEmails.length > 0 ? cleanEmails : [...state.emails];
+  const sortedEmails = candidateEmails.sort(
+    (a, b) =>
+      scoreEmail(b, finalBase.hostname, jobMode, companyName) -
+      scoreEmail(a, finalBase.hostname, jobMode, companyName)
   );
   const matchedKeywords = [...state.keywordSet].slice(0, 12);
+  const finalJobPage = state.atsUrl || firstJobPage;
   const isHiringTech =
-    jobPageMatchedTech || (Boolean(firstJobPage) && matchedKeywords.length >= 2) || matchedKeywords.length >= 3;
+    Boolean(state.atsProvider) ||
+    jobPageMatchedTech ||
+    (Boolean(finalJobPage) && matchedKeywords.length >= 2) ||
+    matchedKeywords.length >= 3;
 
   return {
     email: sortedEmails[0] || '',
     allEmails: sortedEmails.slice(0, 6),
     phone: [...state.phones][0] || '',
-    jobPageUrl: firstJobPage,
+    jobPageUrl: finalJobPage,
+    atsProvider: state.atsProvider,
     linkedinUrl: state.linkedinUrl,
     matchedKeywords,
     isHiringTech,

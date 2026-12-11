@@ -5,11 +5,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isCompanyBlacklisted, normalizeBlacklistValue } from '../../src/models/index.js';
 import {
+  bodaccService,
   candidateProfileService,
   coverLetterService,
   csvImportService,
+  deliverabilityService,
+  emailReliabilityService,
+  franceTravailService,
+  icsService,
   imapService,
+  lbaService,
   mailerService,
+  websiteScraperService,
 } from '../../src/services/index.js';
 
 test('imapService.classifyIncomingImapMessage distingue réponse humaine et bounce Mailer-Daemon', () => {
@@ -181,4 +188,337 @@ test('candidateProfileService.buildCandidateContextText fusionne CV et LinkedIn 
   assert.match(ctx, /Lead Dev Full-Stack/);
   assert.match(ctx, /Architecte Web/);
   assert.match(ctx, /Infra Linux/);
+});
+
+test('candidateProfileService.fetchScrapingdogProfile gère 202 (file d’attente), 403 (quota) et timeout', async () => {
+  let calls = 0;
+  const queuedThenOk = await candidateProfileService.fetchScrapingdogProfile('john-doe', 'tok', {
+    queueWaitMs: 5,
+    maxQueueRetries: 2,
+    fetcher: async () => {
+      calls += 1;
+      if (calls === 1) return { status: 202, ok: false };
+      return {
+        status: 200,
+        ok: true,
+        json: async () => [{ headline: 'Tech Lead', about: 'Bio complète', experience: [] }],
+      };
+    },
+  });
+  assert.equal(queuedThenOk.ok, true);
+  assert.equal(calls, 2);
+  assert.equal(queuedThenOk.data.headline, 'Tech Lead');
+
+  const quotaRes = await candidateProfileService.fetchScrapingdogProfile('john-doe', 'tok', {
+    fetcher: async () => ({
+      status: 403,
+      ok: false,
+      text: async () => '{"message":"Limit reached"}',
+    }),
+  });
+  assert.equal(quotaRes.ok, false);
+  assert.equal(quotaRes.reason, 'quota');
+
+  const timeoutRes = await candidateProfileService.fetchScrapingdogProfile('john-doe', 'tok', {
+    timeoutMs: 90000,
+    fetcher: async () => {
+      const err = new Error('The operation was aborted due to timeout');
+      err.name = 'TimeoutError';
+      throw err;
+    },
+  });
+  assert.equal(timeoutRes.ok, false);
+  assert.equal(timeoutRes.reason, 'timeout');
+  assert.match(timeoutRes.message, /90 s/);
+});
+
+test('franceTravailService.mapFranceTravailOfferToCompany mappe SIRET, email, offre et filtre confidentiel', () => {
+  const confidential = franceTravailService.mapFranceTravailOfferToCompany({
+    entreprise: { nom: 'Confidentiel' },
+    intitule: 'Dev',
+  });
+  assert.equal(confidential, null);
+
+  const mapped = franceTravailService.mapFranceTravailOfferToCompany(
+    {
+      id: 'FT12345',
+      intitule: 'Développeur Full-Stack React/Node',
+      typeContratLibelle: 'CDI',
+      entreprise: { nom: 'Atelier Web SAS', siret: '12345678900014' },
+      lieuTravail: { codePostal: '17000', libelle: '17 - LA ROCHELLE', latitude: 46.16, longitude: -1.15 },
+      secteurActivite: '62.01Z',
+      contact: { nom: 'Claire Martin', courriel: 'recrutement@atelierweb.example' },
+      origineOffre: { urlOrigine: 'https://candidat.francetravail.fr/offres/FT12345' },
+    },
+    { lat: 46.16, lon: -1.15, codePostal: '17000', commune: 'La Rochelle' }
+  );
+  assert.ok(mapped);
+  assert.equal(mapped.company.siren, '123456789');
+  assert.equal(mapped.company.email, 'recrutement@atelierweb.example');
+  assert.equal(mapped.company.poste, 'Développeur Full-Stack React/Node');
+  assert.equal(mapped.company.priorite, 'A');
+  assert.equal(mapped.offer.contractType, 'CDI');
+});
+
+test('deliverabilityService : audit DNS SPF/DMARC/DKIM, score anti-spam et warm-up progressif', async () => {
+  const auditOk = await deliverabilityService.auditDomainDeliverability('contact@mon-domaine.fr', {
+    dnsResolver: {
+      resolveTxt: async (host) => {
+        if (host === 'mon-domaine.fr') return [['v=spf1 include:_spf.example.com ~all']];
+        if (host === '_dmarc.mon-domaine.fr') return [['v=DMARC1; p=quarantine;']];
+        if (host === 'default._domainkey.mon-domaine.fr') return [['v=DKIM1; p=ABC123']];
+        return [];
+      },
+      resolveMx: async () => [{ exchange: 'mx.mon-domaine.fr', priority: 10 }],
+    },
+  });
+  assert.equal(auditOk.grade, 'A');
+  assert.equal(auditOk.score, 100);
+
+  const cleanSpam = deliverabilityService.analyzeTemplateSpamScore({
+    subject: 'Candidature {{poste}} - Alex Martin',
+    message:
+      'Bonjour,\n\nJe souhaite vous proposer ma candidature pour le poste de {{poste}} au sein de {{companyName}}. Fort de 6 ans d’expérience en développement web, je serais ravi d’échanger avec vous.',
+    signature: 'Cordialement,\nAlex Martin',
+    attachmentSizesBytes: [350_000],
+  });
+  assert.equal(cleanSpam.grade, 'A');
+
+  const badSpam = deliverabilityService.analyzeTemplateSpamScore({
+    subject: 'URGENT!!! OFFRE EXCEPTIONNELLE GRATUIT 100%!!!',
+    message: 'Cliquez ici https://a.test https://b.test https://c.test https://d.test',
+    signature: '',
+    attachmentSizesBytes: [9 * 1024 * 1024],
+  });
+  assert.ok(badSpam.score < 50);
+
+  const day1 = deliverabilityService.computeEffectiveDailyLimit(
+    { dailyLimit: 35, warmupEnabled: true, warmupStartDate: '2026-12-11' },
+    new Date('2026-12-11T12:00:00Z')
+  );
+  assert.equal(day1.effectiveLimit, 5);
+  assert.equal(day1.warmupActive, true);
+
+  const day16 = deliverabilityService.computeEffectiveDailyLimit(
+    { dailyLimit: 35, warmupEnabled: true, warmupStartDate: '2026-11-20' },
+    new Date('2026-12-11T12:00:00Z')
+  );
+  assert.equal(day16.effectiveLimit, 35);
+});
+
+test('icsService.buildInterviewIcs génère un événement calendrier RFC 5545 valide', () => {
+  const ics = icsService.buildInterviewIcs({
+    company: {
+      siren: '555000111',
+      nom_marque: 'Tech Demo',
+      poste: 'Développeur Full-Stack',
+      contact_name: 'Claire',
+      email: 'claire@techdemo.example',
+      status: 'interview',
+    },
+    dateIso: '2026-12-20T10:00:00.000Z',
+    durationMinutes: 60,
+  });
+  assert.match(ics, /BEGIN:VCALENDAR/);
+  assert.match(ics, /BEGIN:VEVENT/);
+  assert.match(ics, /SUMMARY:Entretien — Tech Demo/);
+  assert.match(ics, /DTSTART:20261220T100000Z/);
+  assert.match(ics, /DTEND:20261220T110000Z/);
+  assert.match(ics, /END:VCALENDAR/);
+});
+
+test('mailerService archive localement les pièces jointes envoyées dans SENT_ARCHIVE_DIR', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-archive-'));
+  const prevDir = process.env.SENT_ARCHIVE_DIR;
+  process.env.SENT_ARCHIVE_DIR = path.join(tmpDir, 'archive');
+
+  try {
+    const srcPdf = path.join(tmpDir, 'CV_Demo.pdf');
+    fs.writeFileSync(srcPdf, '%PDF-1.4 demo content', 'ascii');
+    const archived = mailerService.archiveSentEmailSnapshot(
+      {
+        id: 42,
+        company_siren: '123456789',
+        company_name: 'DemoCo',
+        recipient_email: 'rh@democo.example',
+        subject: 'Candidature Test',
+        body: 'Bonjour',
+      },
+      [{ filename: 'CV_Demo.pdf', path: srcPdf }]
+    );
+    assert.equal(archived.length, 1);
+    const listed = mailerService.listArchivedAttachmentsForLog(42);
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0].filename, 'CV_Demo.pdf');
+    const resolved = mailerService.getArchivedAttachmentPath(42, 'CV_Demo.pdf');
+    assert.ok(resolved && fs.existsSync(resolved));
+  } finally {
+    process.env.SENT_ARCHIVE_DIR = prevDir ?? '';
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('emailReliabilityService : SMTP RCPT TO (verified / catch_all / 550 / fallback mx_only) + filtre agence web + score A+/D', async () => {
+  emailReliabilityService.resetEmailReliabilityCaches();
+
+  const mockDns = {
+    resolveMx: async () => [{ exchange: 'mx.acme.example', priority: 10 }],
+  };
+
+  // 1. Boîte confirmée (250 sur vraie adresse, 550 sur fausse adresse catch-all)
+  const verified = await emailReliabilityService.verifyEmailSmtp('recrutement@acme-verified.example', {
+    dnsResolver: mockDns,
+    probeFn: async (_host, addr) =>
+      addr.includes('nonexistent') ? { outcome: 'rejected', code: 550 } : { outcome: 'accepted', code: 250 },
+  });
+  assert.equal(verified.status, 'verified');
+  assert.equal(verified.mxValid, true);
+
+  // 2. Domaine Catch-All (250 sur vraie ET fausse adresse)
+  const catchAll = await emailReliabilityService.verifyEmailSmtp('contact@acme-catchall.example', {
+    dnsResolver: mockDns,
+    probeFn: async () => ({ outcome: 'accepted', code: 250 }),
+  });
+  assert.equal(catchAll.status, 'catch_all');
+
+  // 3. Boîte rejetée 550
+  const rejected = await emailReliabilityService.verifyEmailSmtp('ghost@acme-rejected.example', {
+    dnsResolver: mockDns,
+    probeFn: async () => ({ outcome: 'rejected', code: 550 }),
+  });
+  assert.equal(rejected.status, 'invalid');
+  assert.equal(rejected.mxValid, false);
+
+  // 4. Port 25 filtré -> dégrade proprement en mx_only
+  const portBlocked = await emailReliabilityService.verifyEmailSmtp('rh@acme-blocked.example', {
+    dnsResolver: mockDns,
+    probeFn: async () => ({ outcome: 'inconclusive', code: 0, reason: 'timeout' }),
+  });
+  assert.equal(portBlocked.status, 'mx_only');
+  assert.equal(portBlocked.mxValid, true);
+
+  // 5. Filtre anti-faux-positifs agence web + score A+ vs D
+  assert.equal(
+    emailReliabilityService.isLikelyWebAgencyEmail(
+      'contact@agence-pixel-studio.fr',
+      'https://www.boulangerie-dupont.fr',
+      'Boulangerie Dupont'
+    ),
+    true
+  );
+  assert.equal(
+    emailReliabilityService.isLikelyWebAgencyEmail(
+      'recrutement@boulangerie-dupont.fr',
+      'https://www.boulangerie-dupont.fr',
+      'Boulangerie Dupont'
+    ),
+    false
+  );
+
+  const trustAPlus = emailReliabilityService.computeEmailTrustScore({
+    email: 'recrutement@boulangerie-dupont.fr',
+    siteWeb: 'https://www.boulangerie-dupont.fr',
+    companyName: 'Boulangerie Dupont',
+    verificationStatus: 'verified',
+    mxValid: true,
+  });
+  assert.equal(trustAPlus.grade, 'A+');
+
+  const trustAgency = emailReliabilityService.computeEmailTrustScore({
+    email: 'contact@agence-pixel-studio.fr',
+    siteWeb: 'https://www.boulangerie-dupont.fr',
+    companyName: 'Boulangerie Dupont',
+    verificationStatus: 'mx_only',
+    mxValid: true,
+  });
+  assert.equal(trustAgency.grade, 'D');
+});
+
+test('websiteScraperService : extraction JSON-LD schema.org + détection des portails ATS publics', () => {
+  const html = `
+    <html>
+      <head>
+        <script type="application/ld+json">
+          {
+            "@context": "https://schema.org",
+            "@type": "Organization",
+            "name": "Atelier Maritime",
+            "email": "mailto:jobs@atelier-maritime.fr",
+            "telephone": "+33 5 46 11 22 33",
+            "sameAs": ["https://www.linkedin.com/company/atelier-maritime/"]
+          }
+        </script>
+      </head>
+      <body>
+        <a href="https://www.welcometothejungle.com/fr/companies/atelier-maritime/jobs">Nous recrutons</a>
+      </body>
+    </html>
+  `;
+  const ld = websiteScraperService.extractStructuredDataFromHtml(html);
+  assert.deepEqual(ld.emails, ['jobs@atelier-maritime.fr']);
+  assert.equal(ld.phones[0], '05 46 11 22 33');
+  assert.equal(ld.linkedinUrl, 'https://www.linkedin.com/company/atelier-maritime');
+
+  const ats = websiteScraperService.detectAtsPortal(html);
+  assert.equal(ats.atsProvider, 'Welcome to the Jungle');
+  assert.match(ats.atsUrl, /welcometothejungle\.com/);
+});
+
+test('bodaccService.mapBodaccRecordToCompany parse une création SAS et filtre SCI / personnes physiques', () => {
+  const sci = bodaccService.mapBodaccRecordToCompany({
+    registre: ['900111222'],
+    commercant: 'SCI LES PALMIERS',
+    familleavis: 'creation',
+    listepersonnes: JSON.stringify({ personne: { typePersonne: 'pm', formeJuridique: 'Société civile immobilière', denomination: 'SCI LES PALMIERS' } }),
+  });
+  assert.equal(sci, null);
+
+  const sas = bodaccService.mapBodaccRecordToCompany({
+    registre: ['912 345 678', '912345678'],
+    commercant: 'NOVA TECH SAS',
+    cp: '17000',
+    ville: 'La Rochelle',
+    familleavis: 'creation',
+    familleavis_lib: 'Créations',
+    dateparution: '2026-12-10',
+    listepersonnes: JSON.stringify({
+      personne: {
+        typePersonne: 'pm',
+        formeJuridique: 'Société par actions simplifiée',
+        denomination: 'NOVA TECH SAS',
+        administration: 'Président : Dupont Claire',
+        capital: { montantCapital: '50000', devise: 'EUR' },
+      },
+    }),
+    listeetablissements: JSON.stringify({ etablissement: { activite: 'Édition de logiciels SaaS' } }),
+  });
+  assert.ok(sas);
+  assert.equal(sas.company.siren, '912345678');
+  assert.equal(sas.company.dirigeant, 'Dupont Claire');
+  assert.equal(sas.company.source_contact, 'bodacc');
+});
+
+test('lbaService.mapLbaResponseToCompanies extrait offres + entreprises fort potentiel et note email A+', () => {
+  const entries = lbaService.mapLbaResponseToCompanies(
+    {
+      lbaJobs: {
+        results: [
+          {
+            id: 'lba-1',
+            title: 'Développeur Full-Stack Node/React',
+            company: { name: 'Oceanic Digital', siret: '88877766600012' },
+            place: { city: 'La Rochelle', zipCode: '17000', latitude: 46.16, longitude: -1.15 },
+            contact: { email: 'recrutement@oceanic-digital.fr', phone: '0546001122' },
+            nafs: [{ code: '62.01Z', label: 'Programmation informatique' }],
+          },
+        ],
+      },
+    },
+    { lat: 46.16, lon: -1.15, codePostal: '17000', commune: 'La Rochelle' }
+  );
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].company.siren, '888777666');
+  assert.equal(entries[0].company.email, 'recrutement@oceanic-digital.fr');
+  assert.equal(entries[0].company.email_trust_grade, 'A+');
+  assert.equal(entries[0].offers.length, 1);
 });

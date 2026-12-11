@@ -1,6 +1,6 @@
 import { ImapFlow } from 'imapflow';
 import { pool } from '../../db/pool.js';
-import { updateCompanyFields } from '../../models/index.js';
+import { insertCompanyActivity, updateCompanyFields } from '../../models/index.js';
 
 const BOUNCE_SENDER_MARKERS = ['mailer-daemon', 'postmaster', 'mail-daemon', 'bounce', 'autoreply'];
 const BOUNCE_SUBJECT_MARKERS = [
@@ -131,6 +131,19 @@ async function loadSentLogsIndex() {
   return { byMessageId, byEmail, knownEmails };
 }
 
+function extractReadableReplySnippet(rawSource) {
+  const str = String(rawSource || '').slice(0, 6000);
+  const sep = str.indexOf('\r\n\r\n') >= 0 ? '\r\n\r\n' : '\n\n';
+  const idx = str.indexOf(sep);
+  const body = idx >= 0 ? str.slice(idx + sep.length) : str;
+  return body
+    .replace(/<[^<>]{1,200}>/g, ' ')
+    .replace(/=[0-9A-F]{2}/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 420);
+}
+
 export async function syncImapReplies({ days = 30 } = {}) {
   const indexes = await loadSentLogsIndex();
   if (indexes.knownEmails.size === 0) {
@@ -176,6 +189,13 @@ export async function syncImapReplies({ days = 30 } = {}) {
         if (match.kind === 'bounce') {
           bounceSirens.add(match.siren);
           await updateCompanyFields(match.siren, { mx_valid: false, status: 'ignored' });
+          await insertCompanyActivity({
+            companySiren: match.siren,
+            type: 'email_bounce',
+            title: `Bounce détecté (${match.email})`,
+            content: subject || 'Message non remis (Mailer-Daemon).',
+            metadata: { fromEmail, subject },
+          }).catch(() => {});
         } else if (match.kind === 'reply') {
           replySirens.add(match.siren);
           await pool.query(
@@ -185,6 +205,13 @@ export async function syncImapReplies({ days = 30 } = {}) {
              WHERE siren = $1`,
             [match.siren]
           );
+          await insertCompanyActivity({
+            companySiren: match.siren,
+            type: 'email_reply',
+            title: `Réponse reçue : ${subject || '(sans objet)'}`,
+            content: extractReadableReplySnippet(bodySnippet),
+            metadata: { fromEmail, subject },
+          }).catch(() => {});
         }
       }
     } finally {

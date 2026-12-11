@@ -17,6 +17,41 @@ export class JobService {
     return apiCalls.post<{ jobId: string }>('/jobs/start', settings);
   }
 
+  public startFranceTravailJob(payload: {
+    codePostal: string;
+    radiusKm: number;
+    keywords?: string;
+    limit?: number;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/france-travail', payload);
+  }
+
+  public startBodaccJob(payload: {
+    codePostal: string;
+    days?: number;
+    limit?: number;
+    companiesOnly?: boolean;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/bodacc', payload);
+  }
+
+  public startLbaJob(payload: {
+    codePostal: string;
+    radiusKm: number;
+    romes?: string;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/lba', payload);
+  }
+
+  public startBatchAiJob(payload: {
+    sirens: string[];
+    generateIcebreaker?: boolean;
+    generateCoverLetter?: boolean;
+    overwriteExisting?: boolean;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/prepare-ai', payload);
+  }
+
   public async cancelJob(jobId: string): Promise<void> {
     await apiCalls.post(`/jobs/${encodeURIComponent(jobId)}/cancel`);
   }

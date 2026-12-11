@@ -63,6 +63,13 @@ ALTER TABLE companies ADD COLUMN IF NOT EXISTS linkedin_url TEXT NOT NULL DEFAUL
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS detected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS is_hiring_tech BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE companies ADD COLUMN IF NOT EXISTS icebreaker TEXT NOT NULL DEFAULT '';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS next_followup_at TIMESTAMPTZ;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS interview_brief_json JSONB;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS job_offers_json JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS email_verification_status VARCHAR(24) NOT NULL DEFAULT 'unknown';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS email_trust_score INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS email_trust_grade VARCHAR(4) NOT NULL DEFAULT '';
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS ats_provider VARCHAR(48) NOT NULL DEFAULT '';
 
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
@@ -109,6 +116,9 @@ ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS cv_filename TEXT NOT NULL DE
 ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS cv_parsed_json JSONB;
 ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS linkedin_data_json JSONB;
 ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS signature_filename TEXT NOT NULL DEFAULT '';
+ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS warmup_enabled BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS warmup_start_date DATE;
+ALTER TABLE sender_profile ADD COLUMN IF NOT EXISTS active_persona_id INTEGER;
 
 CREATE TABLE IF NOT EXISTS email_templates (
   id SERIAL PRIMARY KEY,
@@ -146,6 +156,7 @@ CREATE TABLE IF NOT EXISTS email_logs (
 ALTER TABLE email_logs ALTER COLUMN company_siren TYPE VARCHAR(32);
 ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS is_followup BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS template_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE email_logs ADD COLUMN IF NOT EXISTS followup_step INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_email_logs_recipient ON email_logs((LOWER(recipient_email)));
 CREATE INDEX IF NOT EXISTS idx_email_logs_siren ON email_logs(company_siren);
@@ -182,3 +193,29 @@ CREATE TABLE IF NOT EXISTS cover_letters (
   generated_by TEXT NOT NULL DEFAULT '',
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS candidate_personas (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  default_poste TEXT NOT NULL DEFAULT '',
+  cv_filename TEXT NOT NULL DEFAULT '',
+  cv_parsed_json JSONB,
+  stack_keywords TEXT NOT NULL DEFAULT '',
+  default_template_id INTEGER REFERENCES email_templates(id) ON DELETE SET NULL,
+  is_default BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS company_activities (
+  id SERIAL PRIMARY KEY,
+  company_siren VARCHAR(32) NOT NULL REFERENCES companies(siren) ON DELETE CASCADE,
+  type VARCHAR(24) NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  content TEXT NOT NULL DEFAULT '',
+  metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_activities_siren ON company_activities(company_siren, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_companies_next_followup ON companies(next_followup_at) WHERE next_followup_at IS NOT NULL;

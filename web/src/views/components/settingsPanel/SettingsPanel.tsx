@@ -1,4 +1,5 @@
-import { Play, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { Briefcase, Building2, Play, SlidersHorizontal, Sparkles, TrendingUp } from 'lucide-react';
 import type { AppConfig, SearchSettings, TargetingPreset } from '../../../utils/types';
 import './SettingsPanel.scss';
 
@@ -9,6 +10,9 @@ interface SettingsPanelProps {
   onChange: (next: SearchSettings) => void;
   onApplyPreset: (preset: TargetingPreset) => void;
   onStart: () => void;
+  onStartFranceTravail?: (keywords: string) => void;
+  onStartBodacc?: (days?: number) => void;
+  onStartLba?: (romes: string) => void;
 }
 
 const COMPANY_CATEGORIES = ['PME', 'ETI', 'GE'];
@@ -20,7 +24,12 @@ export function SettingsPanel({
   onChange,
   onApplyPreset,
   onStart,
+  onStartFranceTravail,
+  onStartBodacc,
+  onStartLba,
 }: SettingsPanelProps) {
+  const [ftKeywords, setFtKeywords] = useState('');
+  const [lbaRomes, setLbaRomes] = useState('M1805,M1802,M1806');
   const update = <K extends keyof SearchSettings>(key: K, value: SearchSettings[K]) => {
     onChange({ ...settings, [key]: value });
   };
@@ -493,6 +502,85 @@ export function SettingsPanel({
             </div>
           </div>
         </div>
+
+        {onStartFranceTravail && (
+          <div className="settings-section">
+            <h2 className="section-title">
+              <span>
+                <Briefcase size={13} style={{ verticalAlign: '-2px', marginRight: 5 }} />
+                Offres actives (France Travail)
+              </span>
+              <span className="field-hint">
+                {config.franceTravail?.configured ? 'API prête' : 'Clé gratuite requise'}
+              </span>
+            </h2>
+            <div className="field-stack">
+              <div className="field">
+                <label htmlFor="ft-keywords">Mots-clés métier (optionnel)</label>
+                <input
+                  id="ft-keywords"
+                  className="input input-sm"
+                  placeholder="ex: développeur, react, node, commercial…"
+                  value={ftKeywords}
+                  onChange={(e) => setFtKeywords(e.target.value)}
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-full"
+                disabled={isRunning || !settings.codePostal.trim()}
+                onClick={() => onStartFranceTravail(ftKeywords)}
+                title="Importe les entreprises ayant une offre active dans le rayon (API officielle gratuite)"
+              >
+                <Briefcase size={14} aria-hidden="true" />
+                Importer les offres France Travail
+              </button>
+
+              {onStartBodacc && (
+                <button
+                  type="button"
+                  className="btn btn-full"
+                  disabled={isRunning || !settings.codePostal.trim()}
+                  onClick={() => onStartBodacc(90)}
+                  title="100 % gratuit sans clé API : créations & modifications récentes (90 j) sur votre département"
+                >
+                  <TrendingUp size={14} aria-hidden="true" />
+                  BODACC : Créations &amp; Croissance (0 clé)
+                </button>
+              )}
+
+              {onStartLba && (
+                <>
+                  <div className="field">
+                    <label htmlFor="lba-romes">
+                      <span>Codes ROME La Bonne Alternance</span>
+                      <span className="field-hint">
+                        {config.lba?.configured ? 'Clé active' : 'Clé gratuite'}
+                      </span>
+                    </label>
+                    <input
+                      id="lba-romes"
+                      className="input input-sm"
+                      placeholder="M1805,M1802,M1806"
+                      value={lbaRomes}
+                      onChange={(e) => setLbaRomes(e.target.value)}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-full"
+                    disabled={isRunning || !settings.codePostal.trim()}
+                    onClick={() => onStartLba(lbaRomes)}
+                    title="API officielle État : entreprises à fort potentiel d’embauche (DSN/DPAE) + emails recruteurs directs"
+                  >
+                    <Building2 size={14} aria-hidden="true" />
+                    La Bonne Alternance (fort potentiel)
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
 
         <div className="sticky-submit">
           <button type="submit" className="btn btn-primary btn-full" disabled={isRunning}>

@@ -54,20 +54,25 @@ export function CandidateKnowledgeCard({
   onSaveLinkedinManual,
 }: CandidateKnowledgeCardProps) {
   const pdfAttachments = attachments.filter((a) => a.filename.toLowerCase().endsWith('.pdf'));
-  const [selectedCv, setSelectedCv] = useState(
-    profileDraft?.cvFilename || pdfAttachments[0]?.filename || ''
-  );
+  const pdfNamesKey = pdfAttachments.map((a) => a.filename).join('|');
+  const [selectedCv, setSelectedCv] = useState(() => {
+    const existing = pdfAttachments.find((a) => a.filename === profileDraft?.cvFilename);
+    return existing?.filename || pdfAttachments[0]?.filename || '';
+  });
   const [liHeadline, setLiHeadline] = useState(profileDraft?.linkedinData?.headline || '');
   const [liSummary, setLiSummary] = useState(profileDraft?.linkedinData?.summary || '');
   const [liSkills, setLiSkills] = useState((profileDraft?.linkedinData?.skills || []).join(', '));
 
   useEffect(() => {
-    if (profileDraft?.cvFilename) {
-      setSelectedCv(profileDraft.cvFilename);
-    } else if (!selectedCv && pdfAttachments[0]?.filename) {
-      setSelectedCv(pdfAttachments[0].filename);
-    }
-  }, [profileDraft?.cvFilename, pdfAttachments, selectedCv]);
+    const names = pdfNamesKey ? pdfNamesKey.split('|') : [];
+    setSelectedCv((prev) => {
+      if (prev && names.includes(prev)) return prev;
+      if (profileDraft?.cvFilename && names.includes(profileDraft.cvFilename)) {
+        return profileDraft.cvFilename;
+      }
+      return names[0] || '';
+    });
+  }, [pdfNamesKey, profileDraft?.cvFilename]);
 
   useEffect(() => {
     if (profileDraft?.linkedinData) {
