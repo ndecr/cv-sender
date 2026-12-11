@@ -1,8 +1,13 @@
 import fs from 'node:fs';
 import { defineConfig } from '@playwright/test';
 
-const LOCAL_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const hasLocalChrome = fs.existsSync(LOCAL_CHROME);
+const SYSTEM_CHROME_CANDIDATES = [
+  process.env.CHROME_PATH?.trim(),
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+].filter(Boolean);
+const LOCAL_CHROME = SYSTEM_CHROME_CANDIDATES.find((candidate) => fs.existsSync(candidate)) || null;
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -15,7 +20,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:3105',
     headless: true,
-    launchOptions: hasLocalChrome ? { executablePath: LOCAL_CHROME } : undefined,
+    launchOptions: LOCAL_CHROME ? { executablePath: LOCAL_CHROME } : undefined,
     trace: 'on-first-retry',
   },
   webServer: {

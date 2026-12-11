@@ -1,22 +1,64 @@
+import 'dotenv/config';
 import pg from 'pg';
 
 const { Client } = pg;
 
+function deriveTestDatabaseUrlFromMain(mainUrlStr) {
+  try {
+    const parsed = new URL(mainUrlStr);
+    const currentDb = parsed.pathname.replace(/^\//, '');
+    if (!currentDb) {
+      parsed.pathname = '/cv_sender_test';
+      return parsed.toString();
+    }
+    if (currentDb.endsWith('_test')) {
+      return parsed.toString();
+    }
+    const baseName = currentDb.replace(/_(prod|dev|staging)$/i, '');
+    parsed.pathname = `/${baseName}_test`;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function getTestDatabaseUrl() {
-  if (process.env.TEST_DATABASE_URL) return process.env.TEST_DATABASE_URL;
+  if (process.env.TEST_DATABASE_URL?.trim()) {
+    return process.env.TEST_DATABASE_URL.trim();
+  }
+  if (process.env.DATABASE_URL?.trim()) {
+    const derived = deriveTestDatabaseUrlFromMain(process.env.DATABASE_URL.trim());
+    if (derived) return derived;
+  }
   const user = process.env.USER || 'postgres';
   return `postgres://${user}@localhost:5432/cv_sender_test`;
 }
 
 /**
- * S'assure que la base PostgreSQL isolée `cv_sender_test` existe
- * (ne touche JAMAIS la base de production locale `cv_sender`).
+ * S'assure que la base PostgreSQL isolée `*_test` existe et est joignable
+ * (ne touche JAMAIS la base de production).
+ * Si la base existe déjà (ex. serveur distant Raspberry Pi avec rôle dédié),
+ * aucune connexion à `/postgres` n'est nécessaire.
  */
 export async function ensureTestDatabaseExists() {
   const testUrl = new URL(getTestDatabaseUrl());
   const dbName = testUrl.pathname.replace(/^\//, '') || 'cv_sender_test';
   if (!dbName.endsWith('_test')) {
     throw new Error(`Sécurité : la base de test doit finir par "_test" (reçu : ${dbName}).`);
+  }
+
+  const directClient = new Client({ connectionString: testUrl.toString() });
+  try {
+    await directClient.connect();
+    await directClient.query('SELECT 1');
+    process.env.DATABASE_URL = testUrl.toString();
+    return testUrl.toString();
+  } catch (err) {
+    if (err?.code !== '3D000') {
+      throw err;
+    }
+  } finally {
+    await directClient.end().catch(() => {});
   }
 
   const adminUrl = new URL(testUrl.toString());
@@ -45,7 +87,7 @@ export async function resetTestDatabase() {
   const { pool, initDb } = await import('../../src/db/pool.js');
   await initDb();
   await pool.query(
-    'TRUNCATE TABLE email_logs, cover_letters, blacklist, companies, search_runs, email_templates, sender_profile, api_usage RESTART IDENTITY CASCADE'
+    'TRUNCATE TABLE company_activities, candidate_personas, email_logs, cover_letters, blacklist, companies, search_runs, email_templates, sender_profile, api_usage RESTART IDENTITY CASCADE'
   );
   await initDb();
   await pool.query(

@@ -269,6 +269,16 @@ export function updateEnvSettings(updates = {}, clearKeys = []) {
     '',
   ];
 
+  const managedSet = new Set(MANAGED_KEYS);
+  const extraEntries = [...currentMap.entries()].filter(([key]) => !managedSet.has(key));
+  if (extraEntries.length > 0) {
+    lines.push('# Variables additionnelles personnalisées (préservées)');
+    for (const [key, value] of extraEntries) {
+      lines.push(`${key}=${value}`);
+    }
+    lines.push('');
+  }
+
   fs.writeFileSync(ENV_FILE_PATH, lines.join('\n'), 'utf8');
   return getSafeEnvSettings();
 }
