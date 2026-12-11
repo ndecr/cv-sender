@@ -1,0 +1,88 @@
+@use '../../../utils/styles/variables' as vars;
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 92px);
+  overflow-y: auto;
+}
+
+@media (max-width: #{vars.$bp-layout}) {
+  .settings-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+.range-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.range-row input[type='range'] {
+  flex: 1;
+  cursor: pointer;
+}
+
+.range-value {
+  font-weight: 650;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.preset-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.45rem;
+}
+
+.preset-btn {
+  text-align: left;
+  padding: 0.55rem 0.7rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.preset-btn:hover {
+  border-color: var(--brand);
+}
+
+.preset-btn.active {
+  background: var(--brand-soft);
+  border-color: var(--brand);
+}
+
+.preset-btn-title {
+  display: block;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.preset-btn.active .preset-btn-title {
+  color: var(--brand-text);
+}
+
+.preset-btn-desc {
+  display: block;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.sticky-submit {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding: 0.85rem 1.1rem;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}

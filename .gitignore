@@ -1,0 +1,25 @@
+node_modules/
+web/node_modules/
+web/dist/
+output/
+
+# Secrets & environnement local
+.env
+.env.*
+!.env.example
+
+# Données personnelles, seeds et CV / pièces jointes
+data/*
+!data/attachments/
+data/attachments/*
+!data/attachments/.gitkeep
+*.pdf
+*.doc
+*.docx
+
+# Fichiers système & artefacts de build / tests
+.DS_Store
+*.log
+*.tsbuildinfo
+test-results/
+playwright-report/

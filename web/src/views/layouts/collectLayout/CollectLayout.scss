@@ -1,0 +1,14 @@
+@use '../../../utils/styles/variables' as vars;
+
+.workspace {
+  display: grid;
+  grid-template-columns: 375px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: #{vars.$bp-layout}) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+}

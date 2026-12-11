@@ -1,0 +1,21 @@
+@use '../../../utils/styles/variables' as vars;
+
+.mailer-grid {
+  display: grid;
+  grid-template-columns: 470px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.mailer-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+
+@media (max-width: #{vars.$bp-layout}) {
+  .mailer-grid {
+    grid-template-columns: 1fr;
+  }
+}

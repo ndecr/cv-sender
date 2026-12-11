@@ -1,0 +1,26 @@
+@use '../../../utils/styles/variables' as vars;
+
+.config-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: #{vars.$bp-config}) {
+  .config-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.config-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.secret-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}

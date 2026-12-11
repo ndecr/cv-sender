@@ -1,0 +1,51 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.candidate-knowledge-card .ck-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.ck-hidden-input {
+  display: none;
+}
+
+.signature-preview-box {
+  @include mixins.subtle-box;
+  padding: 0.75rem;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 92px;
+}
+
+.signature-preview-box img {
+  max-height: 70px;
+  max-width: 220px;
+  object-fit: contain;
+}
+
+.parsed-summary-box {
+  @include mixins.subtle-box;
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.parsed-summary-head {
+  @include mixins.flex-between(0.5rem);
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+
+.parsed-summary-text {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.ck-textarea {
+  min-height: 76px;
+}

@@ -1,0 +1,32 @@
+.profile-config-card .config-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.profile-quota-box {
+  padding: 0.45rem 0.65rem;
+}
+
+.profile-quota-value {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.profile-textarea-compact {
+  min-height: 74px;
+}
+
+.hidden-file-input {
+  display: none;
+}
+
+.attachment-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.attachment-delete-btn {
+  color: var(--danger);
+}

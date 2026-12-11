@@ -1,0 +1,125 @@
+import { BarChart3, Database, History, Mail, Radar, Settings } from 'lucide-react';
+import { useConfig, useUi } from '../../../hooks';
+import './Topbar.scss';
+
+export function Topbar() {
+  const { activeTab, setActiveTab } = useUi();
+  const { config, dailyQuota } = useConfig();
+
+  const hunterRemaining = config?.credits?.hunter?.account?.remaining;
+  const serperUsed = config?.credits?.serper?.usedLocal ?? 0;
+  const totalCompanies = config?.counts?.totalCompanies ?? 0;
+  const companiesWithEmail = config?.counts?.companiesWithEmail ?? 0;
+  const totalLogs = config?.counts?.emailLogs ?? 0;
+
+  return (
+    <header className="topbar">
+      <div className="topbar-left">
+        <div className="topbar-brand">
+          <div className="topbar-logo" aria-hidden="true">
+            <Radar size={18} />
+          </div>
+          <div>
+            <h1>CV Sender</h1>
+            <p className="topbar-subtitle">SIRENE · PostgreSQL · Mailer</p>
+          </div>
+        </div>
+
+        <nav className="nav-tabs" aria-label="Navigation principale">
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'collect' ? 'active' : ''}`}
+            onClick={() => setActiveTab('collect')}
+          >
+            <Database size={15} aria-hidden="true" />
+            Collecte &amp; Base
+            <span className="nav-count">{totalCompanies.toLocaleString('fr-FR')}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'mailer' ? 'active' : ''}`}
+            onClick={() => setActiveTab('mailer')}
+          >
+            <Mail size={15} aria-hidden="true" />
+            Mailer
+            <span className="nav-count">{companiesWithEmail.toLocaleString('fr-FR')}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'history' ? 'active' : ''}`}
+            onClick={() => setActiveTab('history')}
+          >
+            <History size={15} aria-hidden="true" />
+            Historique
+            <span className="nav-count">{totalLogs.toLocaleString('fr-FR')}</span>
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'analytics' ? 'active' : ''}`}
+            onClick={() => setActiveTab('analytics')}
+          >
+            <BarChart3 size={15} aria-hidden="true" />
+            Suivi &amp; Stats
+          </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === 'config' ? 'active' : ''}`}
+            onClick={() => setActiveTab('config')}
+          >
+            <Settings size={15} aria-hidden="true" />
+            Configuration
+          </button>
+        </nav>
+      </div>
+
+      <div className="topbar-right">
+        {config && (
+          <>
+            <span
+              className={`api-pill ${config.db.connected ? 'active' : 'error'}`}
+              title={
+                config.db.connected ? `${config.db.database} (${config.db.version})` : config.db.error
+              }
+            >
+              <span className="api-dot" />
+              PG
+            </span>
+            <span
+              className={`api-pill ${config.apiKeys.serper ? 'active' : ''}`}
+              title="Appels Serper suivis localement (quota gratuit 2 500)"
+            >
+              <span className="api-dot" />
+              Serper {config.apiKeys.serper ? `(${serperUsed}/2500)` : ''}
+            </span>
+            <span
+              className={`api-pill ${config.apiKeys.hunter ? 'active' : ''}`}
+              title="Solde réel Hunter.io (/v2/account)"
+            >
+              <span className="api-dot" />
+              Hunter {hunterRemaining !== undefined ? `(${hunterRemaining} rest.)` : ''}
+            </span>
+            <span
+              className={`api-pill ${config.credits?.llm?.configured ? 'active' : ''}`}
+              title={
+                config.credits?.llm?.fallbackChain?.length
+                  ? `Chaîne LLM : ${config.credits.llm.fallbackChain.join(' → ')}`
+                  : 'Aucun LLM configuré (Configuration → Extraction IA / LLM)'
+              }
+            >
+              <span className="api-dot" />
+              LLM{' '}
+              {config.credits?.llm?.configured ? `(${config.credits.llm.configuredCount || 1})` : ''}
+            </span>
+            <span
+              className={`api-pill ${config.smtp.configured ? 'active' : ''}`}
+              title="Quota journalier SMTP"
+            >
+              <span className="api-dot" />
+              SMTP {dailyQuota ? `(${dailyQuota.sentToday}/${dailyQuota.dailyLimit} j)` : ''}
+            </span>
+          </>
+        )}
+      </div>
+    </header>
+  );
+}

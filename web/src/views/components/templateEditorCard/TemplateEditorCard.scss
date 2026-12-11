@@ -1,0 +1,104 @@
+@use '../../../utils/styles/variables' as vars;
+@use '../../../utils/styles/mixins' as mixins;
+
+.template-editor-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.template-select-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.template-select-grow {
+  flex: 1;
+}
+
+.template-sig-textarea {
+  min-height: 68px;
+}
+
+.var-toolbar {
+  @include mixins.subtle-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.65rem 0.75rem;
+}
+
+.var-toolbar-head {
+  @include mixins.flex-between(0.5rem);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.var-guide-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.var-guide-intro {
+  margin-bottom: 0.15rem;
+}
+
+.var-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.58rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.var-chip:hover {
+  border-color: var(--brand);
+  background: var(--brand-soft);
+  color: var(--brand-text);
+}
+
+.var-chip code {
+  font-family: vars.$font-mono;
+  font-size: 0.69rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: var(--surface-subtle);
+  padding: 0.05rem 0.3rem;
+  border-radius: 4px;
+}
+
+.var-chip:hover code {
+  color: var(--brand-text);
+  background: transparent;
+}
+
+.var-guide {
+  margin-top: 0.25rem;
+  padding-top: 0.55rem;
+  border-top: 1px dashed var(--border-strong);
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0.35rem;
+  font-size: 0.76rem;
+}
+
+.var-guide-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 0.5rem;
+  align-items: baseline;
+}
+
+.var-guide-val {
+  color: var(--brand-text);
+  font-weight: 600;
+}

@@ -1,0 +1,56 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.pagination-bar {
+  @include mixins.flex-between(0.75rem);
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface-subtle);
+  font-size: 0.81rem;
+  color: var(--text-muted);
+}
+
+.pagination-info {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.pagination-info strong {
+  color: var(--text);
+}
+
+.pagination-loading {
+  font-size: 0.75rem;
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.pagination-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.pagination-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.pagination-btn {
+  min-height: 32px;
+  min-width: 32px;
+  padding: 0 0.45rem;
+}
+
+.pagination-page-indicator {
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.pagination-page-indicator strong {
+  color: var(--text);
+}

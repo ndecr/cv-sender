@@ -1,0 +1,83 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.campaign-counter-hint {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.campaign-quota-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+}
+
+.quota-remaining-ok {
+  color: var(--brand-text);
+  font-weight: 600;
+}
+
+.quota-remaining-danger {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.campaign-numbers-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.campaign-switch-list {
+  gap: 0.45rem;
+}
+
+.campaign-actions-row {
+  justify-content: flex-end;
+}
+
+.campaign-progress-block {
+  margin-bottom: 0.5rem;
+}
+
+.campaign-progress-head {
+  margin-bottom: 0.35rem;
+}
+
+.preview-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.preview-badges {
+  gap: 0.35rem;
+}
+
+.email-preview-box {
+  @include mixins.subtle-box;
+  padding: 1rem;
+  font-size: 0.84rem;
+}
+
+.email-preview-meta {
+  display: grid;
+  grid-template-columns: 80px 1fr;
+  gap: 0.35rem 0.6rem;
+  padding-bottom: 0.75rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.8rem;
+}
+
+.email-preview-meta dt {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.email-preview-meta dd {
+  margin: 0;
+}
+
+.email-preview-body {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: inherit;
+  line-height: 1.55;
+}

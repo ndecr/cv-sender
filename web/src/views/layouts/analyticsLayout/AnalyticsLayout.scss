@@ -1,0 +1,120 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.analytics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+.analytics-header {
+  @include mixins.flex-between(0.75rem);
+  flex-wrap: wrap;
+}
+
+.analytics-main-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0 0 0.15rem;
+  font-size: 1.05rem;
+}
+
+.analytics-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+@media (max-width: 1080px) {
+  .kanban-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .kanban-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.kanban-col {
+  @include mixins.subtle-box;
+  padding: 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-height: 220px;
+}
+
+.kanban-col-head {
+  @include mixins.flex-between(0.4rem);
+  font-size: 0.82rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.kanban-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-height: 440px;
+  overflow-y: auto;
+}
+
+.kanban-empty {
+  padding: 0.75rem 0.25rem;
+  text-align: center;
+}
+
+.kanban-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.kanban-card-top {
+  @include mixins.flex-between(0.35rem);
+}
+
+.kanban-card-name {
+  font-weight: 600;
+  font-size: 0.83rem;
+}
+
+.kanban-card-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-card-footer {
+  margin-top: 0.3rem;
+}
+
+.analytics-tables-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+}
+
+.analytics-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+
+@media (max-width: 960px) {
+  .analytics-tables-grid {
+    grid-template-columns: 1fr;
+  }
+}

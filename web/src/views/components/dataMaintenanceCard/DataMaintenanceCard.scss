@@ -1,0 +1,63 @@
+@use '../../../utils/styles/mixins' as mixins;
+
+.data-maintenance-card .maintenance-title-icon {
+  vertical-align: -2px;
+  margin-right: 5px;
+}
+
+.runs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.run-item {
+  @include mixins.subtle-box;
+  @include mixins.flex-between(0.5rem);
+  padding: 0.55rem 0.7rem;
+  flex-wrap: wrap;
+}
+
+.run-item-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.run-item-title {
+  font-size: 0.82rem;
+}
+
+.maintenance-sm-btn {
+  min-height: 28px;
+  padding: 0.22rem 0.55rem;
+  font-size: 0.75rem;
+}
+
+.maintenance-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.maintenance-action-row {
+  @include mixins.subtle-box;
+  @include mixins.flex-between(0.75rem);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.82rem;
+  flex-wrap: wrap;
+}
+
+.blacklist-form {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1.3fr) minmax(110px, 1fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+@media (max-width: 720px) {
+  .blacklist-form {
+    grid-template-columns: 1fr;
+  }
+}

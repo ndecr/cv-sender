@@ -1,0 +1,60 @@
+// Tokens SCSS (breakpoints, typographie, rayons)
+$bp-layout: 1120px;
+$bp-config: 1020px;
+$bp-table-card: 720px;
+
+$font-sans: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+$font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+
+$radius-md: 10px;
+$radius-sm: 6px;
+$radius-pill: 999px;
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-subtle: #f1f3f6;
+  --border: #e2e6ec;
+  --border-strong: #cbd2dc;
+  --text: #111827;
+  --text-muted: #556070;
+  --brand: #0f766e;
+  --brand-hover: #0d625c;
+  --brand-soft: #e6f4f2;
+  --brand-text: #0f5f58;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --amber: #b45309;
+  --amber-soft: #fef3c7;
+  --blue: #1d4ed8;
+  --blue-soft: #eff6ff;
+  --focus: #0f766e;
+  --radius: #{$radius-md};
+  --radius-sm: #{$radius-sm};
+  --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0c1015;
+    --surface: #141a22;
+    --surface-subtle: #1b232e;
+    --border: #263140;
+    --border-strong: #374558;
+    --text: #eef2f6;
+    --text-muted: #98a4b5;
+    --brand: #14b8a6;
+    --brand-hover: #0d9488;
+    --brand-soft: rgba(20, 184, 166, 0.14);
+    --brand-text: #5eead4;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --blue: #60a5fa;
+    --blue-soft: rgba(96, 165, 250, 0.14);
+    --focus: #2dd4bf;
+    --shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  }
+}

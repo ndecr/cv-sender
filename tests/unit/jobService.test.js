@@ -1,0 +1,105 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { jobService } from '../../src/services/index.js';
+
+test('jobService.purgeExpiredJobs purge les jobs terminés expirés sans clients SSE et conserve les actifs', () => {
+  const registry = jobService._getJobsRegistryForTest();
+  registry.clear();
+
+  const now = Date.now();
+  const makeJob = (id, finishedAt, hasClient = false) => ({
+    id,
+    type: 'collect',
+    status: finishedAt ? 'done' : 'running',
+    phase: finishedAt ? 'done' : 'fetch',
+    progress: {},
+    logs: [],
+    clients: hasClient ? new Set([{ write: () => {} }]) : new Set(),
+    controller: new AbortController(),
+    createdAt: now - 3 * 60 * 60 * 1000,
+    finishedAt,
+  });
+
+  registry.set('job-running', makeJob('job-running', null));
+  registry.set('job-recent', makeJob('job-recent', now - 5 * 60 * 1000));
+  registry.set('job-expired', makeJob('job-expired', now - 2 * 60 * 60 * 1000));
+  registry.set('job-expired-with-client', makeJob('job-expired-with-client', now - 2 * 60 * 60 * 1000, true));
+
+  const purged = jobService.purgeExpiredJobs(60 * 60 * 1000, now);
+
+  assert.equal(purged, 1);
+  assert.equal(registry.has('job-running'), true, 'Le job en cours doit être conservé');
+  assert.equal(registry.has('job-recent'), true, 'Le job récemment terminé doit être conservé');
+  assert.equal(registry.has('job-expired'), false, 'Le job expiré sans clients doit être purgé');
+  assert.equal(
+    registry.has('job-expired-with-client'),
+    true,
+    'Le job avec client SSE actif doit être conservé'
+  );
+
+  registry.clear();
+});
+
+test('jobService.cancelJobById annule le AbortController, journalise l’arrêt et rejette les ID inconnus', () => {
+  const registry = jobService._getJobsRegistryForTest();
+  registry.clear();
+
+  const controller = new AbortController();
+  const job = {
+    id: 'job-cancel-test',
+    type: 'fetch',
+    status: 'running',
+    phase: 'fetch',
+    progress: {},
+    logs: [],
+    clients: new Set(),
+    controller,
+    createdAt: Date.now(),
+    finishedAt: null,
+  };
+  registry.set(job.id, job);
+
+  const res = jobService.cancelJobById(job.id);
+  assert.equal(res.ok, true);
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(job.logs.length, 1);
+  assert.match(job.logs[0].msg, /Arrêt demandé/i);
+
+  assert.throws(() => jobService.cancelJobById('unknown-id'), /introuvable/i);
+  registry.clear();
+});
+
+test('jobService.streamJobEvents rejoue event: error si le client SSE se connecte après un échec immédiat', () => {
+  const registry = jobService._getJobsRegistryForTest();
+  registry.clear();
+
+  const job = {
+    id: 'job-instant-err',
+    type: 'mailer',
+    status: 'error',
+    phase: 'error',
+    progress: {},
+    logs: [],
+    clients: new Set(),
+    controller: new AbortController(),
+    error: 'Complétez votre profil expéditeur',
+    createdAt: Date.now(),
+    finishedAt: Date.now(),
+  };
+  registry.set(job.id, job);
+
+  const chunks = [];
+  const fakeReq = { on: () => {} };
+  const fakeRes = {
+    writeHead: () => {},
+    write: (chunk) => chunks.push(chunk),
+  };
+
+  jobService.streamJobEvents(job.id, fakeReq, fakeRes);
+  const fullStream = chunks.join('');
+  assert.match(fullStream, /event: init/);
+  assert.match(fullStream, /event: error/);
+  assert.match(fullStream, /Complétez votre profil expéditeur/);
+
+  registry.clear();
+});

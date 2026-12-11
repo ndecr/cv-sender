@@ -1,0 +1,17 @@
+.dry-run-dialog {
+  width: min(740px, 95vw);
+}
+
+.dry-run-title-icon {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+
+.dry-run-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+  flex-wrap: wrap;
+}

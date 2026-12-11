@@ -1,0 +1,28 @@
+.mailer-queue-card .queue-select-all-icon {
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+.mailer-queue-card .queue-check-col {
+  width: 34px;
+}
+
+.mailer-queue-card .row-preview-active {
+  outline: 2px solid var(--brand);
+}
+
+.mailer-queue-card .queue-email-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.mailer-queue-card .queue-sent-badge {
+  margin-top: 3px;
+}
+
+.mailer-queue-card .queue-preview-btn {
+  min-height: 28px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.75rem;
+}
