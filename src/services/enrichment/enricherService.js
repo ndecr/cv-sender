@@ -14,6 +14,11 @@ import {
   probeVerifiedDomain,
 } from './domainFinderService.js';
 import { computeEmailTrustScore, verifyEmailSmtp } from './emailReliabilityService.js';
+import {
+  applyInpiInsightsToCompany,
+  fetchInpiCompanyBySiren,
+  getInpiStatus,
+} from './inpiRneService.js';
 import { extractContactsWithLlm, resolveActiveLlmProvider } from './llmExtractorService.js';
 import {
   closeSharedBrowser,
@@ -210,6 +215,22 @@ async function runLlmFallbackStep(
   }
 }
 
+async function runInpiRneStep(entreprise, sources, { inpiEnabled, signal, stats }) {
+  if (!inpiEnabled || signal?.aborted) return;
+  if (!/^d{9}$/.test(String(entreprise.siren || ''))) return;
+  const alreadyHasInpi = String(entreprise.notes || '').includes('[INPI RNE]');
+  if (alreadyHasInpi && entreprise.dirigeant) return;
+
+  try {
+    const insights = await fetchInpiCompanyBySiren(entreprise.siren, signal);
+    if (applyInpiInsightsToCompany(entreprise, insights, sources)) {
+      stats.inpiEnriched++;
+    }
+  } catch {
+    // Erreur INPI non bloquante pour le reste de l'enrichissement
+  }
+}
+
 async function runHunterAndMxStep(entreprise, emailBag, sources, { hunterKey, jobMode, signal }) {
   if (signal?.aborted) return;
   if (!entreprise.email && entreprise.site_web && hunterKey) {
@@ -275,6 +296,7 @@ async function enrichSingleEntreprise(entreprise, ctx) {
   if (entreprise.email) emailBag.add(entreprise.email);
 
   applyOsmStep(entreprise, ctx.osmIndex, emailBag, sources);
+  await runInpiRneStep(entreprise, sources, ctx);
   await discoverWebsiteStep(entreprise, sources, ctx);
 
   let siteTextDigest = await runWebsiteCrawlStep(entreprise, emailBag, sources, ctx);
@@ -312,6 +334,7 @@ export async function enrichEntreprises({
   useWebsiteCrawl = true,
   useHunter = true,
   useLlm = true,
+  useInpi = true,
   useHeadlessBrowser = false,
   skipAlreadyEnriched = false,
   onlyMissingEmail = false,
@@ -331,6 +354,7 @@ export async function enrichEntreprises({
     phonesFound: 0,
     websitesFound: 0,
     hiringTechFound: 0,
+    inpiEnriched: 0,
   };
 
   const eligible = entreprises.filter((e) => {
@@ -338,8 +362,9 @@ export async function enrichEntreprises({
       stats.skippedAlreadyEnriched++;
       return false;
     }
+    const needsInpi = useInpi && getInpiStatus().configured && /^d{9}$/.test(String(e.siren || '')) && !String(e.notes || '').includes('[INPI RNE]');
     if (onlyMissingEmail) return !e.email;
-    return !e.email || !e.telephone || !e.linkedin_url || (jobMode && !isJobEmail(e.email) && !e.page_recrutement);
+    return !e.email || !e.telephone || !e.linkedin_url || needsInpi || (jobMode && !isJobEmail(e.email) && !e.page_recrutement);
   });
 
   const targets = eligible.slice(0, maxToEnrich > 0 ? maxToEnrich : eligible.length);
@@ -360,6 +385,7 @@ export async function enrichEntreprises({
     braveKey: useBrave ? process.env.BRAVE_SEARCH_API_KEY?.trim() || '' : '',
     hunterKey: useHunter ? process.env.HUNTER_API_KEY?.trim() || '' : '',
     llmAvailable: useLlm && Boolean(resolveActiveLlmProvider()),
+    inpiEnabled: Boolean(useInpi) && getInpiStatus().configured,
     browserAvailable: useHeadlessBrowser && getHeadlessBrowserStatus().available,
     useDomainGuess,
     useWebsiteCrawl,

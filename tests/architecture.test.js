@@ -134,7 +134,10 @@ test('Sécurité GitHub : aucun fichier .env, seed perso ou document CV (PDF/DOC
       (f.startsWith('.env.') && f !== '.env.example') ||
       f.endsWith('sender.seed.json') ||
       /\.(pdf|docx?)$/i.test(f) ||
-      (f.startsWith('data/attachments/') && f !== 'data/attachments/.gitkeep')
+      (f.startsWith('data/attachments/') && f !== 'data/attachments/.gitkeep') ||
+      f.startsWith('data/signatures/') ||
+      f.startsWith('data/cover-letters/') ||
+      f.startsWith('data/sent_archive/')
   );
 
   assert.deepEqual(

@@ -16,6 +16,8 @@ router.post('/jobs/start', asyncHandler(systemController.startCollectJob));
 router.post('/jobs/france-travail', asyncHandler(systemController.startFranceTravailJob));
 router.post('/jobs/bodacc', asyncHandler(systemController.startBodaccJob));
 router.post('/jobs/lba', asyncHandler(systemController.startLbaJob));
+router.post('/jobs/la-bonne-boite', asyncHandler(systemController.startLaBonneBoiteJob));
+router.post('/jobs/boamp', asyncHandler(systemController.startBoampJob));
 router.post('/jobs/prepare-ai', asyncHandler(systemController.startBatchAiJob));
 router.get('/jobs/:jobId/stream', asyncHandler(systemController.streamJob));
 router.post('/jobs/:jobId/cancel', asyncHandler(systemController.cancelJob));

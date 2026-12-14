@@ -92,7 +92,13 @@ export function JobsProvider({ children }: { children: ReactNode }) {
             'success',
             `Préparation IA terminée : ${st.icebreakersGenerated || 0} accroche(s) et ${st.coverLettersGenerated || 0} lettre(s) PDF générée(s).`
           );
-        } else if (kind === 'france-travail' || kind === 'bodacc' || kind === 'lba') {
+        } else if (
+          kind === 'france-travail' ||
+          kind === 'la-bonne-boite' ||
+          kind === 'bodacc' ||
+          kind === 'boamp' ||
+          kind === 'lba'
+        ) {
           const st = data.stats || {};
           notify?.(
             'success',
@@ -220,6 +226,50 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     [activeJobId, attachJobStream, notify]
   );
 
+  const startLaBonneBoite = useCallback(
+    async (payload: { codePostal: string; radiusKm: number; romes?: string; limit?: number }) => {
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'geo', percent: 0 });
+      try {
+        const { jobId } = await jobService.startLaBonneBoiteJob(payload);
+        attachJobStream(jobId, 'la-bonne-boite');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de lancer la collecte La Bonne Boîte v2.'
+        );
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
+  const startBoamp = useCallback(
+    async (payload: { codePostal: string; days?: number; keywords?: string; limit?: number }) => {
+      if (activeJobId) {
+        notify?.('info', 'Une opération est déjà en cours. Stoppez-la ou attendez sa fin.');
+        return;
+      }
+      setLogs([]);
+      setProgress({ phase: 'geo', percent: 0 });
+      try {
+        const { jobId } = await jobService.startBoampJob(payload);
+        attachJobStream(jobId, 'boamp');
+      } catch (err) {
+        setProgress(null);
+        notify?.(
+          'error',
+          err instanceof Error ? err.message : 'Impossible de lancer la collecte BOAMP.'
+        );
+      }
+    },
+    [activeJobId, attachJobStream, notify]
+  );
+
   const startBatchAi = useCallback(
     async (payload: {
       sirens: string[];
@@ -337,6 +387,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startFranceTravail,
       startBodacc,
       startLba,
+      startLaBonneBoite,
+      startBoamp,
       startBatchAi,
       startEnrich,
       startCampaign,
@@ -357,6 +409,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       startFranceTravail,
       startBodacc,
       startLba,
+      startLaBonneBoite,
+      startBoamp,
       startBatchAi,
       startEnrich,
       startCampaign,

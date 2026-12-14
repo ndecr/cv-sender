@@ -43,6 +43,24 @@ export class JobService {
     return apiCalls.post<{ jobId: string }>('/jobs/lba', payload);
   }
 
+  public startLaBonneBoiteJob(payload: {
+    codePostal: string;
+    radiusKm: number;
+    romes?: string;
+    limit?: number;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/la-bonne-boite', payload);
+  }
+
+  public startBoampJob(payload: {
+    codePostal: string;
+    days?: number;
+    keywords?: string;
+    limit?: number;
+  }): Promise<{ jobId: string }> {
+    return apiCalls.post<{ jobId: string }>('/jobs/boamp', payload);
+  }
+
   public startBatchAiJob(payload: {
     sirens: string[];
     generateIcebreaker?: boolean;

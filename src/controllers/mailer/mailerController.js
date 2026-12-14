@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import {
   clearDeletedCvReferences,
   createPersona,
-  deleteEmailLogById,
   deleteEmailTemplate,
   deletePersona,
   findEmailLogsPaginated,
@@ -12,7 +11,6 @@ import {
   listCompanies,
   listEmailTemplates,
   listPersonas,
-  purgeEmailLogs,
   saveEmailTemplate,
   saveSenderProfile,
   updatePersona,
@@ -182,7 +180,7 @@ export async function removeLog(req, res) {
   if (!Number.isInteger(id) || id <= 0) {
     throw new HttpError(400, 'Identifiant de log invalide.');
   }
-  const result = await deleteEmailLogById(id);
+  const result = await mailerService.removeEmailLogWithArchive(id);
   if (result.deleted === 0) {
     throw new HttpError(404, 'Entrée d’historique introuvable.');
   }
@@ -191,7 +189,7 @@ export async function removeLog(req, res) {
 
 export async function purgeLogs(req, res) {
   const status = req.query.status === 'all' ? 'all' : 'failed';
-  const result = await purgeEmailLogs({ status });
+  const result = await mailerService.purgeEmailLogsWithArchives({ status });
   res.status(200).json({ ok: true, status, ...result });
 }
 

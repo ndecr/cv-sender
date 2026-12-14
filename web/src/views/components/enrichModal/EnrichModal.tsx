@@ -37,6 +37,7 @@ export function EnrichModal({
     useHeadlessBrowser:
       Boolean(config.headlessBrowser?.available) && defaultSettings.useHeadlessBrowser,
     useLlm: Boolean(config.credits?.llm?.configured) && defaultSettings.useLlm,
+    useInpi: Boolean(config.inpi?.configured),
     useHunter: config.apiKeys.hunter && defaultSettings.useHunter,
     skipAlreadyEnriched: false,
     onlyMissingEmail: true,
@@ -55,6 +56,7 @@ export function EnrichModal({
       useHeadlessBrowser:
         Boolean(config.headlessBrowser?.available) && defaultSettings.useHeadlessBrowser,
       useLlm: Boolean(config.credits?.llm?.configured) && defaultSettings.useLlm,
+      useInpi: Boolean(config.inpi?.configured),
       useHunter: config.apiKeys.hunter && defaultSettings.useHunter,
       skipAlreadyEnriched: false,
       onlyMissingEmail: true,
@@ -64,6 +66,7 @@ export function EnrichModal({
   }, [open, config, defaultSettings]);
 
   const llmReady = Boolean(config.credits?.llm?.configured);
+  const inpiReady = Boolean(config.inpi?.configured);
   const chromeReady = Boolean(config.headlessBrowser?.available);
 
   const applyPreset = (id: EnrichPresetId) => {
@@ -77,6 +80,7 @@ export function EnrichModal({
         useWebsiteCrawl: true,
         useHeadlessBrowser: chromeReady,
         useLlm: llmReady,
+        useInpi: inpiReady,
         useHunter: false,
         skipAlreadyEnriched: false,
         onlyMissingEmail: true,
@@ -129,6 +133,7 @@ export function EnrichModal({
         useWebsiteCrawl: true,
         useHeadlessBrowser: chromeReady,
         useLlm: llmReady,
+        useInpi: inpiReady,
         useHunter: config.apiKeys.hunter,
         skipAlreadyEnriched: false,
         onlyMissingEmail: true,
@@ -178,6 +183,7 @@ export function EnrichModal({
     opts.useWebsiteCrawl ||
     opts.useHeadlessBrowser ||
     opts.useLlm ||
+    Boolean(opts.useInpi) ||
     opts.useHunter;
 
   return (
@@ -290,6 +296,19 @@ export function EnrichModal({
                 disabled={!config.apiKeys.serper}
                 checked={config.apiKeys.serper && opts.useSerper}
                 onChange={(e) => toggle('useSerper', e.target.checked)}
+              />
+            </label>
+
+            <label className="switch-row">
+              <span>
+                INPI RNE {inpiReady ? '(compte gratuit actif)' : '(non configuré)'}
+                <small>Récupère les dirigeants officiels, le capital social et les actes récents (SIREN)</small>
+              </span>
+              <input
+                type="checkbox"
+                disabled={!inpiReady}
+                checked={inpiReady && Boolean(opts.useInpi)}
+                onChange={(e) => toggle('useInpi', e.target.checked)}
               />
             </label>
 

@@ -17,7 +17,9 @@ import {
 } from '../../models/index.js';
 import { getSafeEnvSettings, updateEnvSettings } from '../../utils/index.js';
 import { getFranceTravailStatus } from '../companies/franceTravailService.js';
+import { getLaBonneBoiteStatus, resetLaBonneBoiteTokenCache } from '../companies/laBonneBoiteService.js';
 import { getLbaStatus } from '../companies/lbaService.js';
+import { getInpiStatus, resetInpiTokenCache } from '../enrichment/inpiRneService.js';
 import { getHeadlessBrowserStatus } from '../enrichment/browserScraperService.js';
 import { getHunterAccountCredits, resetHunterCreditsCache } from '../enrichment/domainFinderService.js';
 import { clearLlmCooldowns, getLlmStatus, testLlmConnection } from '../enrichment/llmExtractorService.js';
@@ -79,7 +81,9 @@ export async function getAppConfigPayload() {
     credits,
     headlessBrowser: getHeadlessBrowserStatus(),
     franceTravail: getFranceTravailStatus(),
+    laBonneBoite: getLaBonneBoiteStatus(),
     lba: getLbaStatus(),
+    inpi: getInpiStatus(),
     smtp: getSmtpConfigStatus(),
     imap: getImapConfigStatus(),
     dailyQuota: {
@@ -114,6 +118,8 @@ export async function saveEnvSettings(body = {}) {
   resetSmtpTransporter();
   resetHunterCreditsCache();
   clearLlmCooldowns();
+  resetInpiTokenCache();
+  resetLaBonneBoiteTokenCache();
   const credits = await buildCreditsPayload();
   return { env, smtp: getSmtpConfigStatus(), credits };
 }

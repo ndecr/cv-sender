@@ -65,3 +65,43 @@ export async function listCoverLetterSirens() {
   const res = await pool.query(`SELECT siren FROM cover_letters`);
   return new Set(res.rows.map((r) => r.siren));
 }
+
+export async function listCoverLetterFilesBySirens(sirens = []) {
+  if (!Array.isArray(sirens) || sirens.length === 0) return [];
+  const res = await pool.query(
+    `SELECT siren, pdf_filename FROM cover_letters WHERE siren = ANY($1::varchar[])`,
+    [sirens]
+  );
+  return res.rows.map((r) => ({ siren: r.siren, pdfFilename: r.pdf_filename || '' }));
+}
+
+export async function listCoverLetterFilesForCompaniesWithoutEmail() {
+  const res = await pool.query(
+    `SELECT cl.siren, cl.pdf_filename
+     FROM cover_letters cl
+     JOIN companies c ON c.siren = cl.siren
+     WHERE BTRIM(c.email) = ''`
+  );
+  return res.rows.map((r) => ({ siren: r.siren, pdfFilename: r.pdf_filename || '' }));
+}
+
+export async function listCoverLetterFilesForRun(runId) {
+  const res = await pool.query(
+    `SELECT cl.siren, cl.pdf_filename
+     FROM cover_letters cl
+     JOIN companies c ON c.siren = cl.siren
+     WHERE c.last_run_id = $1`,
+    [Number(runId)]
+  );
+  return res.rows.map((r) => ({ siren: r.siren, pdfFilename: r.pdf_filename || '' }));
+}
+
+export async function listCoverLetterFilesForAllRuns() {
+  const res = await pool.query(
+    `SELECT cl.siren, cl.pdf_filename
+     FROM cover_letters cl
+     JOIN companies c ON c.siren = cl.siren
+     WHERE c.last_run_id IS NOT NULL`
+  );
+  return res.rows.map((r) => ({ siren: r.siren, pdfFilename: r.pdf_filename || '' }));
+}

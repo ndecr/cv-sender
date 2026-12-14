@@ -36,6 +36,8 @@ export function CollectLayout() {
             onStartFranceTravail={state.handleStartFranceTravail}
             onStartBodacc={state.handleStartBodacc}
             onStartLba={state.handleStartLba}
+            onStartLaBonneBoite={state.handleStartLaBonneBoite}
+            onStartBoamp={state.handleStartBoamp}
           />
         ) : (
           <div className="panel settings-panel" style={{ padding: '1.25rem' }}>

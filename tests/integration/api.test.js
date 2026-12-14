@@ -639,6 +639,32 @@ test('Personas CRUD + Délivrabilité/Anti-Spam + CRM Timeline + .ics + Brief En
   });
   assert.equal(badLba.status, 400);
 
+  const badLbb = await apiJson('/api/jobs/la-bonne-boite', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codePostal: '123' }),
+  });
+  assert.equal(badLbb.status, 400);
+
+  const badBoamp = await apiJson('/api/jobs/boamp', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ codePostal: 'xyz' }),
+  });
+  assert.equal(badBoamp.status, 400);
+
+  const badInpi = await apiJson('/api/enrichment/inpi', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  });
+  assert.equal(badInpi.status, 400);
+
+  const cfgRes = await apiJson('/api/config');
+  assert.equal(cfgRes.status, 200);
+  assert.equal(typeof cfgRes.data.inpi?.configured, 'boolean');
+  assert.equal(typeof cfgRes.data.laBonneBoite?.configured, 'boolean');
+
   const patchTrust = await apiJson(`/api/companies/${siren}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -652,4 +678,117 @@ test('Personas CRUD + Délivrabilité/Anti-Spam + CRM Timeline + .ics + Brief En
   assert.equal(patchTrust.status, 200);
   assert.equal(patchTrust.data.company.email_trust_grade, 'A+');
   assert.equal(patchTrust.data.company.ats_provider, 'Welcome to the Jungle');
+});
+
+
+test('Nettoyage disque en cascade : suppression/purge logs efface sent_archive et suppression entreprise/lot efface les PDF cover-letters', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+
+  const tmpArchiveDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-api-arch-'));
+  const tmpCoverDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-api-cl-'));
+  const prevArchive = process.env.SENT_ARCHIVE_DIR;
+  const prevCover = process.env.COVER_LETTERS_DIR;
+  process.env.SENT_ARCHIVE_DIR = tmpArchiveDir;
+  process.env.COVER_LETTERS_DIR = tmpCoverDir;
+
+  try {
+    // 1. Suppression d'un log individuel et purge globale suppriment data/sent_archive/<id>/
+    const ins1 = await pool.query(
+      `INSERT INTO email_logs (company_siren, company_name, recipient_email, subject, body, status)
+       VALUES (NULL, 'ArchiveOne', 'one@archive.test', 'Test 1', 'Body 1', 'sent') RETURNING id`
+    );
+    const ins2 = await pool.query(
+      `INSERT INTO email_logs (company_siren, company_name, recipient_email, subject, body, status)
+       VALUES (NULL, 'ArchiveTwo', 'two@archive.test', 'Test 2', 'Body 2', 'failed') RETURNING id`
+    );
+    const id1 = ins1.rows[0].id;
+    const id2 = ins2.rows[0].id;
+
+    const dir1 = path.join(tmpArchiveDir, String(id1));
+    const dir2 = path.join(tmpArchiveDir, String(id2));
+    fs.mkdirSync(dir1, { recursive: true });
+    fs.mkdirSync(dir2, { recursive: true });
+    fs.writeFileSync(path.join(dir1, 'CV.pdf'), '%PDF-1.4');
+    fs.writeFileSync(path.join(dir2, 'Lettre.pdf'), '%PDF-1.4');
+
+    const del1 = await apiJson(`/api/mailer/logs/${id1}`, { method: 'DELETE' });
+    assert.equal(del1.status, 200);
+    assert.equal(del1.data.deletedArchives, 1);
+    assert.equal(fs.existsSync(dir1), false);
+    assert.equal(fs.existsSync(dir2), true);
+
+    const purgeFailed = await apiJson('/api/mailer/logs?status=failed', { method: 'DELETE' });
+    assert.equal(purgeFailed.status, 200);
+    assert.equal(fs.existsSync(dir2), false);
+
+    // 2. Suppression d'une entreprise supprime son PDF de lettre de motivation
+    const c1 = await apiJson('/api/companies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nom_marque: 'CoverDeleteCo', email: 'rh@cover-del.test' }),
+    });
+    const siren1 = c1.data.company.siren;
+    const pdf1 = path.join(tmpCoverDir, `${siren1}.pdf`);
+    fs.writeFileSync(pdf1, '%PDF-1.4');
+    await pool.query(
+      `INSERT INTO cover_letters (siren, subject, pdf_filename) VALUES ($1, 'LM', $2)`,
+      [siren1, `${siren1}.pdf`]
+    );
+
+    const delCo = await apiJson('/api/companies/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sirens: [siren1] }),
+    });
+    assert.equal(delCo.status, 200);
+    assert.equal(fs.existsSync(pdf1), false);
+
+    // 3. Purge sans email supprime le PDF associé
+    const c2 = await apiJson('/api/companies', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nom_marque: 'NoEmailCoverCo', email: '' }),
+    });
+    const siren2 = c2.data.company.siren;
+    const pdf2 = path.join(tmpCoverDir, `${siren2}.pdf`);
+    fs.writeFileSync(pdf2, '%PDF-1.4');
+    await pool.query(
+      `INSERT INTO cover_letters (siren, subject, pdf_filename) VALUES ($1, 'LM2', $2)`,
+      [siren2, `${siren2}.pdf`]
+    );
+
+    const purgeNoEmail = await apiJson('/api/companies/purge-without-email', { method: 'POST' });
+    assert.equal(purgeNoEmail.status, 200);
+    assert.equal(fs.existsSync(pdf2), false);
+
+    // 4. Suppression d'un lot avec deleteCompanies=true supprime le PDF associé
+    const runRes = await pool.query(
+      `INSERT INTO search_runs (code_postal, commune_origine, rayon_km, preset, total_found)
+       VALUES ('17000', 'La Rochelle', 20, 'custom', 1) RETURNING id`
+    );
+    const runId = runRes.rows[0].id;
+    const siren3 = 'RUNCL0001';
+    await pool.query(
+      `INSERT INTO companies (siren, nom_marque, email, last_run_id) VALUES ($1, 'RunCoverCo', 'a@r.test', $2)`,
+      [siren3, runId]
+    );
+    const pdf3 = path.join(tmpCoverDir, `${siren3}.pdf`);
+    fs.writeFileSync(pdf3, '%PDF-1.4');
+    await pool.query(
+      `INSERT INTO cover_letters (siren, subject, pdf_filename) VALUES ($1, 'LM3', $2)`,
+      [siren3, `${siren3}.pdf`]
+    );
+
+    const delRun = await apiJson(`/api/runs/${runId}?deleteCompanies=true`, { method: 'DELETE' });
+    assert.equal(delRun.status, 200);
+    assert.equal(delRun.data.deletedCoverLetters, 1);
+    assert.equal(fs.existsSync(pdf3), false);
+  } finally {
+    process.env.SENT_ARCHIVE_DIR = prevArchive ?? '';
+    process.env.COVER_LETTERS_DIR = prevCover ?? '';
+    fs.rmSync(tmpArchiveDir, { recursive: true, force: true });
+    fs.rmSync(tmpCoverDir, { recursive: true, force: true });
+  }
 });

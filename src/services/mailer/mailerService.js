@@ -4,6 +4,7 @@ import dns from 'node:dns/promises';
 import { fileURLToPath } from 'node:url';
 import nodemailer from 'nodemailer';
 import {
+  deleteEmailLogById,
   getBlacklistSets,
   getCoverLetterBySiren,
   getDailySentCount,
@@ -13,6 +14,7 @@ import {
   insertCompanyActivity,
   insertEmailLog,
   isCompanyBlacklisted,
+  purgeEmailLogs,
   updateCompanyFields,
 } from '../../models/index.js';
 import { sleep } from '../../utils/index.js';
@@ -42,7 +44,12 @@ export function getSentArchiveDir() {
  */
 export function archiveSentEmailSnapshot(logRow, activeAttachments = []) {
   if (!logRow?.id) return [];
-  const logDir = path.join(getSentArchiveDir(), String(logRow.id));
+  const archiveRoot = getSentArchiveDir();
+  const logDir = path.resolve(archiveRoot, String(Number(logRow.id)));
+  if (!logDir.startsWith(archiveRoot + path.sep)) return [];
+  if (fs.existsSync(logDir)) {
+    fs.rmSync(logDir, { recursive: true, force: true });
+  }
   fs.mkdirSync(logDir, { recursive: true });
 
   const archived = [];
@@ -86,6 +93,62 @@ export function archiveSentEmailSnapshot(logRow, activeAttachments = []) {
   }
 
   return archived;
+}
+
+/**
+ * Supprime sur disque les dossiers d'archive (data/sent_archive/<logId>/) associés aux logs supprimés.
+ */
+export function deleteSentArchiveForLogIds(logIds = [], { purgeAllNumericDirs = false } = {}) {
+  const archiveRoot = getSentArchiveDir();
+  if (!fs.existsSync(archiveRoot)) return 0;
+
+  let removed = 0;
+  const ids = Array.isArray(logIds) ? logIds : [];
+  for (const rawId of ids) {
+    const num = Number(rawId);
+    if (!Number.isInteger(num) || num <= 0) continue;
+    const targetDir = path.resolve(archiveRoot, String(num));
+    if (!targetDir.startsWith(archiveRoot + path.sep)) continue;
+    if (fs.existsSync(targetDir)) {
+      try {
+        fs.rmSync(targetDir, { recursive: true, force: true });
+        removed++;
+      } catch {
+        // Ne pas bloquer la réponse API sur une erreur disque isolée
+      }
+    }
+  }
+
+  if (purgeAllNumericDirs) {
+    try {
+      for (const entry of fs.readdirSync(archiveRoot, { withFileTypes: true })) {
+        if (!entry.isDirectory() || !/^\d+$/.test(entry.name)) continue;
+        const targetDir = path.resolve(archiveRoot, entry.name);
+        if (!targetDir.startsWith(archiveRoot + path.sep)) continue;
+        fs.rmSync(targetDir, { recursive: true, force: true });
+        removed++;
+      }
+    } catch {
+      // Ignore cleanup error
+    }
+  }
+
+  return removed;
+}
+
+export async function removeEmailLogWithArchive(id) {
+  const result = await deleteEmailLogById(id);
+  const deletedArchives =
+    result.deleted > 0 ? deleteSentArchiveForLogIds(result.deletedIds) : 0;
+  return { ...result, deletedArchives };
+}
+
+export async function purgeEmailLogsWithArchives({ status = 'failed' } = {}) {
+  const result = await purgeEmailLogs({ status });
+  const deletedArchives = deleteSentArchiveForLogIds(result.deletedIds, {
+    purgeAllNumericDirs: status === 'all' && Boolean(result.sequenceReset),
+  });
+  return { ...result, deletedArchives };
 }
 
 export function listArchivedAttachmentsForLog(logId) {

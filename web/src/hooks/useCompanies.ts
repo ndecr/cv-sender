@@ -86,6 +86,8 @@ export function useCompanies() {
     startFranceTravail,
     startBodacc,
     startLba,
+    startLaBonneBoite,
+    startBoamp,
     startBatchAi,
     startEnrich,
     cancelActiveJob,
@@ -564,6 +566,30 @@ export function useCompanies() {
     [startLba, settings.codePostal, settings.radiusKm]
   );
 
+  const handleStartLaBonneBoite = useCallback(
+    (romes: string) => {
+      void startLaBonneBoite({
+        codePostal: settings.codePostal,
+        radiusKm: settings.radiusKm,
+        romes: romes.trim(),
+        limit: Math.min(150, settings.limit || 60),
+      });
+    },
+    [startLaBonneBoite, settings.codePostal, settings.radiusKm, settings.limit]
+  );
+
+  const handleStartBoamp = useCallback(
+    (keywords: string, days = 90) => {
+      void startBoamp({
+        codePostal: settings.codePostal,
+        days,
+        keywords: keywords.trim(),
+        limit: Math.min(100, settings.limit || 60),
+      });
+    },
+    [startBoamp, settings.codePostal, settings.limit]
+  );
+
   const handleStartBatchAi = useCallback(
     (sirens: string[]) => {
       if (sirens.length === 0) return;
@@ -580,7 +606,9 @@ export function useCompanies() {
   const isCollectTabJob =
     activeJobType === 'collect' ||
     activeJobType === 'france-travail' ||
+    activeJobType === 'la-bonne-boite' ||
     activeJobType === 'bodacc' ||
+    activeJobType === 'boamp' ||
     activeJobType === 'lba' ||
     activeJobType === 'prepare-ai';
 
@@ -661,6 +689,8 @@ export function useCompanies() {
     handleStartFranceTravail,
     handleStartBodacc,
     handleStartLba,
+    handleStartLaBonneBoite,
+    handleStartBoamp,
     handleStartBatchAi,
   };
 }

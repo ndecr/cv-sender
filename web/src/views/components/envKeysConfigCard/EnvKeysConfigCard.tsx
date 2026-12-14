@@ -178,7 +178,7 @@ export function EnvKeysConfigCard({
           <div className="field-grid">
             <div className="field">
               <label htmlFor="k-ft-id">
-                <span>France Travail Client ID (offres gratuites)</span>
+                <span>France Travail Client ID (Offres + La Bonne Boîte v2)</span>
                 {envInfo?.FRANCE_TRAVAIL_CLIENT_ID_SET && (
                   <span className="field-hint">{envInfo.FRANCE_TRAVAIL_CLIENT_ID_MASKED}</span>
                 )}
@@ -274,6 +274,59 @@ export function EnvKeysConfigCard({
                   <Trash2 size={14} />
                 </button>
               )}
+            </div>
+          </div>
+
+          <div className="field-grid">
+            <div className="field">
+              <label htmlFor="k-inpi-user">
+                <span>INPI RNE — Identifiant (data.inpi.fr · gratuit)</span>
+                {envInfo?.INPI_USERNAME && <span className="field-hint">Configuré</span>}
+              </label>
+              <input
+                id="k-inpi-user"
+                name="inpi_username"
+                autoComplete="off"
+                className="input"
+                type="text"
+                placeholder="email@entreprise.fr (compte data.inpi.fr)"
+                value={keysForm.INPI_USERNAME}
+                onChange={(e) => setKeysForm({ ...keysForm, INPI_USERNAME: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="k-inpi-pass">
+                <span>INPI RNE — Mot de passe (dirigeants &amp; capital)</span>
+                {envInfo?.INPI_PASSWORD_SET && (
+                  <span className="field-hint">{envInfo.INPI_PASSWORD_MASKED}</span>
+                )}
+              </label>
+              <div className="secret-row">
+                <input
+                  id="k-inpi-pass"
+                  name="secret_inpi_password"
+                  autoComplete="new-password"
+                  className="input"
+                  type="password"
+                  placeholder={
+                    envInfo?.INPI_PASSWORD_SET
+                      ? 'Laisser vide pour conserver le mot de passe'
+                      : 'Mot de passe INPI'
+                  }
+                  value={keysForm.INPI_PASSWORD}
+                  onChange={(e) => setKeysForm({ ...keysForm, INPI_PASSWORD: e.target.value })}
+                />
+                {envInfo?.INPI_PASSWORD_SET && (
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    onClick={() => onClearSecret('INPI_PASSWORD')}
+                    title="Effacer mot de passe INPI"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

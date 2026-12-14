@@ -130,8 +130,15 @@ export interface AppConfig {
   franceTravail?: {
     configured: boolean;
   };
+  laBonneBoite?: {
+    configured: boolean;
+  };
   lba?: {
     configured: boolean;
+  };
+  inpi?: {
+    configured: boolean;
+    username?: string;
   };
   smtp: SmtpStatus;
   imap?: ImapStatus;
@@ -173,6 +180,9 @@ export interface SafeEnvSettings {
   FRANCE_TRAVAIL_CLIENT_SECRET_MASKED?: string;
   LBA_API_KEY_SET?: boolean;
   LBA_API_KEY_MASKED?: string;
+  INPI_USERNAME?: string;
+  INPI_PASSWORD_SET?: boolean;
+  INPI_PASSWORD_MASKED?: string;
   DELAY_MIN_MS: number;
   DELAY_MAX_MS: number;
   SERPER_API_KEY_SET: boolean;
@@ -228,6 +238,7 @@ export interface SearchSettings {
   useSerper: boolean;
   useHunter: boolean;
   useLlm: boolean;
+  useInpi?: boolean;
   useHeadlessBrowser: boolean;
   concurrency: number;
 }

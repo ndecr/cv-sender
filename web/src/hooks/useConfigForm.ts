@@ -28,6 +28,8 @@ export interface KeysFormState {
   FRANCE_TRAVAIL_CLIENT_ID: string;
   FRANCE_TRAVAIL_CLIENT_SECRET: string;
   LBA_API_KEY: string;
+  INPI_USERNAME: string;
+  INPI_PASSWORD: string;
 }
 
 export interface LlmFormState {
@@ -91,6 +93,8 @@ export function useConfigForm() {
     FRANCE_TRAVAIL_CLIENT_ID: '',
     FRANCE_TRAVAIL_CLIENT_SECRET: '',
     LBA_API_KEY: '',
+    INPI_USERNAME: '',
+    INPI_PASSWORD: '',
   });
   const [llmForm, setLlmForm] = useState<LlmFormState>({
     LLM_PROVIDER: 'auto',
@@ -164,6 +168,10 @@ export function useConfigForm() {
         DELAY_MIN_SEC: Math.round((env.DELAY_MIN_MS || 5000) / 1000),
         DELAY_MAX_SEC: Math.round((env.DELAY_MAX_MS || 12000) / 1000),
       });
+      setKeysForm((prev) => ({
+        ...prev,
+        INPI_USERNAME: env.INPI_USERNAME || '',
+      }));
       setLlmForm((prev) => ({
         ...prev,
         LLM_PROVIDER: env.LLM_PROVIDER || 'auto',
@@ -245,6 +253,8 @@ export function useConfigForm() {
           FRANCE_TRAVAIL_CLIENT_ID: keysForm.FRANCE_TRAVAIL_CLIENT_ID,
           FRANCE_TRAVAIL_CLIENT_SECRET: keysForm.FRANCE_TRAVAIL_CLIENT_SECRET,
           LBA_API_KEY: keysForm.LBA_API_KEY,
+          INPI_USERNAME: keysForm.INPI_USERNAME,
+          INPI_PASSWORD: keysForm.INPI_PASSWORD,
           DATABASE_URL: localEnvForm.DATABASE_URL,
           API_PORT: localEnvForm.API_PORT,
           DEFAULT_POSTAL_CODE: localEnvForm.DEFAULT_POSTAL_CODE,
@@ -262,6 +272,8 @@ export function useConfigForm() {
           FRANCE_TRAVAIL_CLIENT_ID: '',
           FRANCE_TRAVAIL_CLIENT_SECRET: '',
           LBA_API_KEY: '',
+          INPI_USERNAME: res.env.INPI_USERNAME || '',
+          INPI_PASSWORD: '',
         });
         await Promise.all([refreshConfig(), refreshAttachments()]);
         notify('success', 'Clés API et variables .env mises à jour à chaud.');

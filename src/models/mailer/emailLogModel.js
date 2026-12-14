@@ -255,10 +255,11 @@ export async function deleteEmailLogById(id) {
   try {
     await client.query('BEGIN');
     const res = await client.query(`DELETE FROM email_logs WHERE id = $1 RETURNING id`, [id]);
+    const deletedIds = res.rows.map((r) => Number(r.id)).filter(Boolean);
     const deleted = res.rowCount || 0;
     const sequenceReset = deleted > 0 ? await resetEmailLogsSequenceIfEmpty(client) : false;
     await client.query('COMMIT');
-    return { deleted, sequenceReset };
+    return { deleted, deletedIds, sequenceReset };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
@@ -273,12 +274,13 @@ export async function purgeEmailLogs({ status = 'failed' } = {}) {
     await client.query('BEGIN');
     const res =
       status === 'all'
-        ? await client.query(`DELETE FROM email_logs`)
-        : await client.query(`DELETE FROM email_logs WHERE status = 'failed'`);
+        ? await client.query(`DELETE FROM email_logs RETURNING id`)
+        : await client.query(`DELETE FROM email_logs WHERE status = 'failed' RETURNING id`);
+    const deletedIds = res.rows.map((r) => Number(r.id)).filter(Boolean);
     const deleted = res.rowCount || 0;
     const sequenceReset = await resetEmailLogsSequenceIfEmpty(client);
     await client.query('COMMIT');
-    return { deleted, sequenceReset };
+    return { deleted, deletedIds, sequenceReset };
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;

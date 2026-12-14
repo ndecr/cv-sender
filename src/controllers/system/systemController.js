@@ -62,3 +62,13 @@ export function startLbaJob(req, res) {
   const result = jobService.launchLbaJob(req.body || {});
   res.status(202).json(result);
 }
+
+export function startLaBonneBoiteJob(req, res) {
+  const result = jobService.launchLaBonneBoiteJob(req.body || {});
+  res.status(202).json(result);
+}
+
+export function startBoampJob(req, res) {
+  const result = jobService.launchBoampJob(req.body || {});
+  res.status(202).json(result);
+}

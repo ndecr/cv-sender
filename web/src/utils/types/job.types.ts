@@ -1,6 +1,14 @@
 import type { DryRunPreviewItem } from './mailer.types';
 
-export type JobKind = 'collect' | 'mailer' | 'france-travail' | 'bodacc' | 'lba' | 'prepare-ai';
+export type JobKind =
+  | 'collect'
+  | 'mailer'
+  | 'france-travail'
+  | 'la-bonne-boite'
+  | 'bodacc'
+  | 'boamp'
+  | 'lba'
+  | 'prepare-ai';
 
 export interface JobLogEntry {
   ts: string;

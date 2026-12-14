@@ -16,11 +16,16 @@ import {
   listBlacklist,
   listCompanies,
   listCompanyActivities,
+  listCoverLetterFilesBySirens,
+  listCoverLetterFilesForAllRuns,
+  listCoverLetterFilesForCompaniesWithoutEmail,
+  listCoverLetterFilesForRun,
   listEmailLogsForCompany,
   updateCompanyFields,
 } from '../../models/index.js';
 import { expandCategoryIdsToApiFilters } from '../../data/index.js';
 import { buildCsvString, buildMailerCsvString, mapWithConcurrency } from '../../utils/index.js';
+import { deleteCoverLetterFiles } from '../mailer/coverLetterService.js';
 import { verifyEmailMx } from '../mailer/mailerService.js';
 import { computeEmailTrustScore, verifyEmailSmtp } from '../enrichment/emailReliabilityService.js';
 import { HttpError } from '../../middleware/index.js';
@@ -187,12 +192,20 @@ export async function verifyCompaniesMxBatch(sirens) {
 }
 
 export async function removeCompanies(sirens) {
-  return deleteCompanies(Array.isArray(sirens) ? sirens : []);
+  const cleanSirens = Array.isArray(sirens) ? sirens : [];
+  const coverFiles = await listCoverLetterFilesBySirens(cleanSirens);
+  const deleted = await deleteCompanies(cleanSirens);
+  if (deleted > 0) {
+    deleteCoverLetterFiles(coverFiles);
+  }
+  return deleted;
 }
 
 export async function purgeCompaniesWithoutEmail() {
+  const coverFiles = await listCoverLetterFilesForCompaniesWithoutEmail();
   const deleted = await deleteCompaniesWithoutEmail();
-  return { ok: true, deleted };
+  const deletedCoverLetters = deleted > 0 ? deleteCoverLetterFiles(coverFiles) : 0;
+  return { ok: true, deleted, deletedCoverLetters };
 }
 
 export async function removeSearchRun(runIdRaw, { deleteCompanies: withCompanies = false } = {}) {
@@ -200,16 +213,20 @@ export async function removeSearchRun(runIdRaw, { deleteCompanies: withCompanies
   if (!Number.isInteger(runId) || runId <= 0) {
     throw new HttpError(400, 'Identifiant de lot de recherche invalide.');
   }
+  const coverFiles = withCompanies ? await listCoverLetterFilesForRun(runId) : [];
   const result = await deleteSearchRun(runId, { deleteCompanies: Boolean(withCompanies) });
   if (!result.deleted) {
     throw new HttpError(404, `Lot de recherche #${runId} introuvable.`);
   }
-  return { ok: true, runId, ...result };
+  const deletedCoverLetters = withCompanies ? deleteCoverLetterFiles(coverFiles) : 0;
+  return { ok: true, runId, ...result, deletedCoverLetters };
 }
 
 export async function removeAllSearchRuns({ deleteCompanies: withCompanies = false } = {}) {
+  const coverFiles = withCompanies ? await listCoverLetterFilesForAllRuns() : [];
   const result = await deleteAllSearchRuns({ deleteCompanies: Boolean(withCompanies) });
-  return { ok: true, ...result };
+  const deletedCoverLetters = withCompanies ? deleteCoverLetterFiles(coverFiles) : 0;
+  return { ok: true, ...result, deletedCoverLetters };
 }
 
 export async function getBlacklistEntries() {

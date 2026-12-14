@@ -311,6 +311,8 @@ test.describe('CV Sender — Tests E2E Anti-Régression', () => {
     await expect(page.getByText('Offres actives (France Travail)')).toBeVisible();
     await expect(page.getByRole('button', { name: /BODACC : Créations/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /La Bonne Alternance/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /La Bonne Boîte v2/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /BOAMP : Marchés publics/ })).toBeVisible();
 
     // 2. Drawer : Journal CRM (ajout d'une note) + Export .ics + Brief entretien IA
     await page.getByRole('button', { name: /Ouvrir la fiche/ }).first().click();
@@ -352,5 +354,7 @@ test.describe('CV Sender — Tests E2E Anti-Régression', () => {
     await expect(page.locator('.personas-config-card')).toContainText('Profils / CV multiples');
     await expect(page.getByText(/Mode warm-up progressif/)).toBeVisible();
     await expect(page.locator('#k-lba')).toBeVisible();
+    await expect(page.locator('#k-inpi-user')).toBeVisible();
+    await expect(page.locator('#k-inpi-pass')).toBeVisible();
   });
 });

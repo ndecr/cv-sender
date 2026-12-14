@@ -399,11 +399,35 @@ export async function saveEditedCoverLetter(company, profile, { subject, salutat
   });
 }
 
+/**
+ * Supprime sur disque les PDF de lettres de motivation correspondant aux fiches fournies.
+ */
+export function deleteCoverLetterFiles(entries = []) {
+  if (!Array.isArray(entries) || entries.length === 0) return 0;
+  const dir = getCoverLettersDir();
+  let removed = 0;
+
+  for (const entry of entries) {
+    const siren = typeof entry === 'string' ? entry : entry?.siren || '';
+    const pdfFilename = typeof entry === 'object' ? entry?.pdfFilename || '' : '';
+    const candidatePath = pdfFilename
+      ? path.resolve(dir, path.basename(pdfFilename))
+      : getCoverLetterPdfPath(siren);
+    if (!candidatePath || !candidatePath.startsWith(dir + path.sep)) continue;
+    if (fs.existsSync(candidatePath)) {
+      try {
+        fs.unlinkSync(candidatePath);
+        removed++;
+      } catch {
+        // Ne pas bloquer la suppression SQL sur un fichier déjà absent/verrouillé
+      }
+    }
+  }
+  return removed;
+}
+
 export async function removeCoverLetterForCompany(siren) {
   const oldFile = await deleteCoverLetter(siren);
-  const pdfPath = oldFile ? path.join(getCoverLettersDir(), path.basename(oldFile)) : getCoverLetterPdfPath(siren);
-  if (pdfPath && fs.existsSync(pdfPath)) {
-    fs.unlinkSync(pdfPath);
-  }
+  deleteCoverLetterFiles([{ siren, pdfFilename: oldFile }]);
   return { ok: true };
 }

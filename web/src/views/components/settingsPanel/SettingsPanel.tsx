@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Briefcase, Building2, Play, SlidersHorizontal, Sparkles, TrendingUp } from 'lucide-react';
+import { Award, Briefcase, Building2, Play, SlidersHorizontal, Sparkles, Target, TrendingUp } from 'lucide-react';
 import type { AppConfig, SearchSettings, TargetingPreset } from '../../../utils/types';
 import './SettingsPanel.scss';
 
@@ -13,6 +13,8 @@ interface SettingsPanelProps {
   onStartFranceTravail?: (keywords: string) => void;
   onStartBodacc?: (days?: number) => void;
   onStartLba?: (romes: string) => void;
+  onStartLaBonneBoite?: (romes: string) => void;
+  onStartBoamp?: (keywords: string, days?: number) => void;
 }
 
 const COMPANY_CATEGORIES = ['PME', 'ETI', 'GE'];
@@ -27,6 +29,8 @@ export function SettingsPanel({
   onStartFranceTravail,
   onStartBodacc,
   onStartLba,
+  onStartLaBonneBoite,
+  onStartBoamp,
 }: SettingsPanelProps) {
   const [ftKeywords, setFtKeywords] = useState('');
   const [lbaRomes, setLbaRomes] = useState('M1805,M1802,M1806');
@@ -577,6 +581,32 @@ export function SettingsPanel({
                     La Bonne Alternance (fort potentiel)
                   </button>
                 </>
+              )}
+
+              {onStartLaBonneBoite && (
+                <button
+                  type="button"
+                  className="btn btn-full"
+                  disabled={isRunning || !settings.codePostal.trim()}
+                  onClick={() => onStartLaBonneBoite(lbaRomes)}
+                  title="API France Travail (même token OAuth2) : entreprises à fort potentiel d’embauche CDI/CDD (marché caché) par codes ROME"
+                >
+                  <Target size={14} aria-hidden="true" />
+                  La Bonne Boîte v2 (marché caché CDI/CDD)
+                </button>
+              )}
+
+              {onStartBoamp && (
+                <button
+                  type="button"
+                  className="btn btn-full"
+                  disabled={isRunning || !settings.codePostal.trim()}
+                  onClick={() => onStartBoamp(ftKeywords, 90)}
+                  title="100 % gratuit sans clé API : entreprises ayant remporté un marché public récemment (90 j) dans le département"
+                >
+                  <Award size={14} aria-hidden="true" />
+                  BOAMP : Marchés publics gagnés (0 clé)
+                </button>
               )}
             </div>
           </div>

@@ -205,6 +205,7 @@ export interface EnrichRunOptions {
   useWebsiteCrawl: boolean;
   useHeadlessBrowser: boolean;
   useLlm: boolean;
+  useInpi?: boolean;
   useHunter: boolean;
   skipAlreadyEnriched: boolean;
   onlyMissingEmail: boolean;

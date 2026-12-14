@@ -38,6 +38,18 @@ export interface JobsContextValue {
     radiusKm: number;
     romes?: string;
   }) => Promise<void>;
+  startLaBonneBoite: (payload: {
+    codePostal: string;
+    radiusKm: number;
+    romes?: string;
+    limit?: number;
+  }) => Promise<void>;
+  startBoamp: (payload: {
+    codePostal: string;
+    days?: number;
+    keywords?: string;
+    limit?: number;
+  }) => Promise<void>;
   startBatchAi: (payload: {
     sirens: string[];
     generateIcebreaker?: boolean;

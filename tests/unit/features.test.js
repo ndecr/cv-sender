@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isCompanyBlacklisted, normalizeBlacklistValue } from '../../src/models/index.js';
 import {
+  boampService,
   bodaccService,
   candidateProfileService,
   coverLetterService,
@@ -14,6 +15,8 @@ import {
   franceTravailService,
   icsService,
   imapService,
+  inpiRneService,
+  laBonneBoiteService,
   lbaService,
   mailerService,
   websiteScraperService,
@@ -521,4 +524,202 @@ test('lbaService.mapLbaResponseToCompanies extrait offres + entreprises fort pot
   assert.equal(entries[0].company.email, 'recrutement@oceanic-digital.fr');
   assert.equal(entries[0].company.email_trust_grade, 'A+');
   assert.equal(entries[0].offers.length, 1);
+});
+
+test('laBonneBoiteService.mapLaBonneBoiteResponseToCompanies mappe potentiel embauche, SIRET et contact', () => {
+  const companies = laBonneBoiteService.mapLaBonneBoiteResponseToCompanies(
+    {
+      items: [
+        {
+          siret: '55544433300019',
+          company_name: 'ATLANTIC CLOUD SAS',
+          office_name: 'Atlantic Cloud',
+          naf: '6201Z',
+          naf_label: 'Programmation informatique',
+          city: 'La Rochelle',
+          postcode: '17000',
+          location: { lat: 46.16, lon: -1.15 },
+          hiring_potential: 88,
+          headcount_min: 20,
+          headcount_max: 49,
+          email: 'jobs@atlantic-cloud.fr',
+          phone: '0546112233',
+          website: 'atlantic-cloud.fr',
+        },
+      ],
+    },
+    { lat: 46.16, lon: -1.15, codePostal: '17000', commune: 'La Rochelle' }
+  );
+  assert.equal(companies.length, 1);
+  assert.equal(companies[0].siren, '555444333');
+  assert.equal(companies[0].email, 'jobs@atlantic-cloud.fr');
+  assert.equal(companies[0].site_web, 'https://atlantic-cloud.fr');
+  assert.equal(companies[0].source_contact, 'la-bonne-boite');
+  assert.equal(companies[0].priorite, 'A');
+  assert.ok(companies[0].notes.includes('88/100'));
+});
+
+test('boampService.mapBoampRecordToCompanies extrait titulaires EFORMS et filtre le bruit public', () => {
+  const companies = boampService.mapBoampRecordToCompanies(
+    {
+      objet: 'Refonte du portail numérique et développement React/Node',
+      nomacheteur: 'Agglomération de La Rochelle',
+      dateparution: '2026-12-01',
+      url_avis: 'https://www.boamp.fr/pages/avis/?q=idweb:26-9999',
+      code_departement: ['17'],
+      titulaire: ['AGENCE NUMERO UN SAS', 'Commune de Test'],
+      donnees: JSON.stringify({
+        EFORMS: {
+          ContractAwardNotice: {
+            'ext:UBLExtensions': {
+              'ext:UBLExtension': {
+                'ext:ExtensionContent': {
+                  'efext:EformsExtension': {
+                    'efac:Organizations': {
+                      'efac:Organization': [
+                        {
+                          'efac:Company': {
+                            'cac:PartyName': { 'cbc:Name': 'AGENCE NUMERO UN SAS' },
+                            'cac:PartyLegalEntity': { 'cbc:CompanyID': '77788899900014' },
+                            'cac:Contact': {
+                              'cbc:ElectronicMail': 'contact@agence-numero-un.fr',
+                              'cbc:Telephone': '0546998877',
+                            },
+                            'cbc:WebsiteURI': 'https://agence-numero-un.fr',
+                            'cac:PostalAddress': {
+                              'cbc:CityName': 'La Rochelle',
+                              'cbc:PostalZone': '17000',
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+    },
+    { codePostal: '17000', department: '17', commune: 'La Rochelle' }
+  );
+  assert.equal(companies.length, 1);
+  assert.equal(companies[0].siren, '777888999');
+  assert.equal(companies[0].email, 'contact@agence-numero-un.fr');
+  assert.equal(companies[0].source_contact, 'boamp');
+  assert.match(companies[0].notes, /Agglomération de La Rochelle/);
+});
+
+test('inpiRneService extrait dirigeants physiques, capital social et applique idempotemment sur une entreprise', () => {
+  const insights = inpiRneService.extractInpiCompanyInsights({
+    siren: '912345678',
+    formality: {
+      historique: [{ dateIntegration: '2026-11-15', libelleEvenement: 'Augmentation de capital' }],
+      content: {
+        personneMorale: {
+          identite: {
+            entreprise: { formeJuridique: 'SAS' },
+            description: { montantCapital: 250000, deviseCapital: 'EUR', objet: 'Édition logicielle' },
+          },
+          composition: {
+            pouvoirs: [
+              {
+                roleEntreprise: '71',
+                individu: { descriptionPersonne: { nom: 'MARTIN', prenoms: ['Luc'] } },
+              },
+              {
+                roleEntreprise: '30',
+                individu: { descriptionPersonne: { nom: 'DUPONT', prenoms: ['Claire'] } },
+              },
+            ],
+            dirigeants: [
+              { typePersonne: 'PERSONNE_MORALE', denomination: 'HOLDING ALPHA' },
+            ],
+          },
+        },
+      },
+    },
+  });
+
+  assert.ok(insights);
+  assert.equal(insights.primaryDirigeant.name, 'Claire Dupont');
+  assert.equal(insights.primaryDirigeant.role, 'Président');
+  assert.match(insights.capitalLabel, /250.*€/);
+  assert.ok(insights.summaryNote.includes('[INPI RNE]'));
+
+  const company = { siren: '912345678', dirigeant: '', contact_name: '', email: 'bonjour@test.fr', notes: '' };
+  const sources = new Set();
+  const changed1 = inpiRneService.applyInpiInsightsToCompany(company, insights, sources);
+  assert.equal(changed1, true);
+  assert.equal(company.dirigeant, 'Claire Dupont (Président)');
+  assert.equal(company.contact_name, 'Claire Dupont');
+  assert.ok(sources.has('inpi-rne'));
+
+  const noteAfter1 = company.notes;
+  inpiRneService.applyInpiInsightsToCompany(company, insights, sources);
+  assert.equal(company.notes, noteAfter1);
+});
+
+
+test('mailerService.deleteSentArchiveForLogIds nettoie les archives disque et archiveSentEmailSnapshot évite les résidus sur réutilisation d’ID', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-arch-del-'));
+  const prevDir = process.env.SENT_ARCHIVE_DIR;
+  process.env.SENT_ARCHIVE_DIR = tmpDir;
+  try {
+    const dir1 = path.join(tmpDir, '1');
+    const dir2 = path.join(tmpDir, '2');
+    const staleFile = path.join(dir1, 'Ancien_CV.pdf');
+    fs.mkdirSync(dir1, { recursive: true });
+    fs.mkdirSync(dir2, { recursive: true });
+    fs.writeFileSync(staleFile, '%PDF-stale');
+    fs.writeFileSync(path.join(dir2, 'email.json'), '{}');
+
+    // Réécriture sur ID=1 doit nettoyer l'ancien fichier résiduel
+    const cvPath = path.join(tmpDir, 'Nouveau_CV.pdf');
+    fs.writeFileSync(cvPath, '%PDF-new');
+    mailerService.archiveSentEmailSnapshot(
+      { id: 1, company_siren: '111111111', recipient_email: 'a@b.fr', subject: 'Test', body: 'Hello' },
+      [{ filename: 'Nouveau_CV.pdf', path: cvPath }]
+    );
+    assert.equal(fs.existsSync(staleFile), false);
+    assert.equal(fs.existsSync(path.join(dir1, 'Nouveau_CV.pdf')), true);
+
+    // Suppression ciblée + protection traversal
+    const removed = mailerService.deleteSentArchiveForLogIds([1, '../etc', -5, 0]);
+    assert.equal(removed, 1);
+    assert.equal(fs.existsSync(dir1), false);
+    assert.equal(fs.existsSync(dir2), true);
+
+    // Purge complète des dossiers numériques orphelins
+    const purged = mailerService.deleteSentArchiveForLogIds([], { purgeAllNumericDirs: true });
+    assert.equal(purged, 1);
+    assert.equal(fs.existsSync(dir2), false);
+  } finally {
+    process.env.SENT_ARCHIVE_DIR = prevDir ?? '';
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('coverLetterService.deleteCoverLetterFiles supprime les PDF ciblés sans sortir du dossier', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cv-sender-cl-del-'));
+  const prevDir = process.env.COVER_LETTERS_DIR;
+  process.env.COVER_LETTERS_DIR = tmpDir;
+  try {
+    const f1 = path.join(tmpDir, '111222333.pdf');
+    const f2 = path.join(tmpDir, 'keep.pdf');
+    fs.writeFileSync(f1, '%PDF-1.4');
+    fs.writeFileSync(f2, '%PDF-1.4');
+
+    const removed = coverLetterService.deleteCoverLetterFiles([
+      { siren: '111222333', pdfFilename: '111222333.pdf' },
+      { siren: '999999999', pdfFilename: 'missing.pdf' },
+    ]);
+    assert.equal(removed, 1);
+    assert.equal(fs.existsSync(f1), false);
+    assert.equal(fs.existsSync(f2), true);
+  } finally {
+    process.env.COVER_LETTERS_DIR = prevDir ?? '';
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

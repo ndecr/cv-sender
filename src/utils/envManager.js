@@ -41,6 +41,8 @@ export const MANAGED_KEYS = [
   'FRANCE_TRAVAIL_CLIENT_ID',
   'FRANCE_TRAVAIL_CLIENT_SECRET',
   'LBA_API_KEY',
+  'INPI_USERNAME',
+  'INPI_PASSWORD',
   'DELAY_MIN_MS',
   'DELAY_MAX_MS',
 ];
@@ -64,6 +66,7 @@ const SECRET_KEYS = new Set([
   'FRANCE_TRAVAIL_CLIENT_ID',
   'FRANCE_TRAVAIL_CLIENT_SECRET',
   'LBA_API_KEY',
+  'INPI_PASSWORD',
 ]);
 
 function maskSecret(val) {
@@ -139,6 +142,9 @@ export function getSafeEnvSettings() {
     FRANCE_TRAVAIL_CLIENT_SECRET_MASKED: maskSecret(process.env.FRANCE_TRAVAIL_CLIENT_SECRET),
     LBA_API_KEY_SET: Boolean(process.env.LBA_API_KEY?.trim()),
     LBA_API_KEY_MASKED: maskSecret(process.env.LBA_API_KEY),
+    INPI_USERNAME: process.env.INPI_USERNAME || '',
+    INPI_PASSWORD_SET: Boolean(process.env.INPI_PASSWORD?.trim()),
+    INPI_PASSWORD_MASKED: maskSecret(process.env.INPI_PASSWORD),
     DELAY_MIN_MS: Number(process.env.DELAY_MIN_MS) || 5000,
     DELAY_MAX_MS: Number(process.env.DELAY_MAX_MS) || 12000,
     SERPER_API_KEY_SET: Boolean(process.env.SERPER_API_KEY?.trim()),
@@ -262,6 +268,10 @@ export function updateEnvSettings(updates = {}, clearKeys = []) {
     '',
     '# API La Bonne Alternance (entreprises à fort potentiel d’embauche — clé gratuite api.apprentissage.beta.gouv.fr)',
     `LBA_API_KEY=${currentMap.get('LBA_API_KEY') || ''}`,
+    '',
+    '# API INPI RNE (Registre National des Entreprises — dirigeants, capital & actes sur data.inpi.fr)',
+    `INPI_USERNAME=${currentMap.get('INPI_USERNAME') || ''}`,
+    `INPI_PASSWORD=${currentMap.get('INPI_PASSWORD') || ''}`,
     '',
     '# Délai anti-spam entre deux envois (ms)',
     `DELAY_MIN_MS=${currentMap.get('DELAY_MIN_MS') || '5000'}`,

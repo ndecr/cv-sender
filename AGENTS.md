@@ -7,9 +7,9 @@ Ce document définit les règles d’architecture strictes de **CV Sender** (bac
 ## 1. Backend (`src/`) — MVC par domaine
 
 Le backend suit une architecture **MVC Express organisée par domaines explicites** :
-- `companies` : base PostgreSQL des entreprises, collecte SIRENE/géo, pagination/filtres SQL, export CSV/JSON, vérification MX en lot.
-- `enrichment` : OSM Overpass, DNS/Serper/Brave/Google Places/Hunter, crawl HTML, navigateur headless Chrome, extraction IA/LLM multi-providers en cascade.
-- `mailer` : profil expéditeur, templates multi-secteurs, pièces jointes, transport Nodemailer, campagnes, logs paginés & relances J+7.
+- `companies` : base PostgreSQL des entreprises, collecte SIRENE/géo, France Travail (Offres + La Bonne Boîte v2), BODACC, BOAMP, La Bonne Alternance, import CSV, blacklist, timeline CRM, pagination/filtres SQL, export CSV/JSON, vérification MX en lot.
+- `enrichment` : OSM Overpass, INPI RNE (dirigeants, capital & actes), DNS/Serper/Brave/Google Places/Hunter, crawl HTML (JSON-LD, sitemap, 11 ATS), fiabilité email (SMTP RCPT TO / Catch-All / Trust Grade), navigateur headless Chrome, extraction IA/LLM multi-providers en cascade.
+- `mailer` : profil expéditeur, multi-personas, lettres de motivation PDF A4 + signature, audit délivrabilité (SPF/DMARC/DKIM, warm-up), templates multi-secteurs, transport Nodemailer, synchro IMAP, relances J+7/J+14, archive locale, brief entretien IA & export `.ics`.
 - `system` : configuration globale, crédits API, édition `.env` à chaud, santé/migration DB, gestionnaire de jobs SSE.
 
 ### Arborescence obligatoire
@@ -25,14 +25,14 @@ src/
 ├── utils/                         # Fonctions pures (format, targeting, export, http, envManager) + index.js
 ├── models/
 │   ├── index.js                   # Barrel centralisé (seul point d'import cross-couche)
-│   ├── companies/                 # companyModel.js, searchRunModel.js
-│   ├── mailer/                    # senderProfileModel.js, emailTemplateModel.js, emailLogModel.js
+│   ├── companies/                 # companyModel.js, searchRunModel.js, blacklistModel.js, activityModel.js
+│   ├── mailer/                    # senderProfileModel.js, emailTemplateModel.js, emailLogModel.js, coverLetterModel.js, personaModel.js
 │   └── system/                    # systemModel.js
 ├── services/
 │   ├── index.js                   # Barrel centralisé
-│   ├── companies/                 # companyService.js, geoService.js, entreprisesService.js
-│   ├── enrichment/                # enricherService.js, osmService.js, domainFinderService.js, websiteScraperService.js, browserScraperService.js, llmExtractorService.js
-│   ├── mailer/                    # mailerService.js
+│   ├── companies/                 # companyService.js, geoService.js, entreprisesService.js, csvImportService.js, franceTravailService.js, laBonneBoiteService.js, bodaccService.js, boampService.js, lbaService.js
+│   ├── enrichment/                # enricherService.js, inpiRneService.js, osmService.js, domainFinderService.js, websiteScraperService.js, browserScraperService.js, llmExtractorService.js, emailReliabilityService.js
+│   ├── mailer/                    # mailerService.js, imapService.js, candidateProfileService.js, coverLetterService.js, deliverabilityService.js, personaService.js, batchAiService.js, icsService.js, interviewBriefService.js
 │   └── system/                    # configService.js, jobService.js
 ├── controllers/
 │   ├── index.js                   # Barrel centralisé
@@ -42,7 +42,7 @@ src/
 │   └── system/                    # systemController.js
 └── routes/
     ├── index.js                   # Routeur principal unique monté sur /api
-    ├── companies/                 # companyRoutes.js + index.js
+    ├── companies/                 # companyRoutes.js, runRoutes.js, blacklistRoutes.js + index.js
     ├── enrichment/                # enrichmentRoutes.js + index.js
     ├── mailer/                    # mailerRoutes.js + index.js
     └── system/                    # systemRoutes.js + index.js
@@ -89,32 +89,30 @@ web/src/
 ├── hooks/
 │   ├── createContextHook.ts       # Factory typée pour hooks de contexte
 │   ├── useUi.ts / useConfig.ts / useJobs.ts / useSelection.ts
-│   ├── useDebounce.ts / useDialogLifecycle.ts / useCompanyLogs.ts
+│   ├── useDebounce.ts / useDialogLifecycle.ts / useCompanyLogs.ts / useCompanyCoverLetter.ts / useCompanyCrm.ts
+│   ├── useDeliverability.ts / usePersonas.ts / useBatchAiReview.ts / useAnalytics.ts
 │   ├── useCompanies.ts / useMailer.ts / useHistory.ts / useConfigForm.ts
 │   └── index.ts                   # Barrel centralisé
 ├── views/
 │   ├── components/                # 1 dossier = 1 composant + index.ts, agrégé dans components/index.ts
 │   │   ├── appSelect/             # Wrapper react-select (seul sélecteur autorisé)
 │   │   ├── paginationBar/         # Barre de pagination réutilisable (25 / 50 / 100)
-│   │   ├── topbar/
-│   │   ├── toastContainer/
-│   │   ├── confirmDialog/
-│   │   ├── settingsPanel/
+│   │   ├── topbar/ / toastContainer/ / confirmDialog/
+│   │   ├── settingsPanel/         # Collecte SIRENE + France Travail + La Bonne Boîte + BODACC + BOAMP + LBA
 │   │   ├── companiesPanel/        # Table + CompanyRow mémoïsé (React.memo)
-│   │   ├── companyDrawer/
-│   │   ├── addCompanyModal/
-│   │   ├── enrichModal/
-│   │   ├── profileConfigCard/     # Profil expéditeur, quota & pièces jointes
-│   │   ├── smtpConfigCard/        # Configuration SMTP & test connexion
-│   │   ├── envKeysConfigCard/     # Clés API enrichissement & PostgreSQL (.env)
+│   │   ├── companyDrawer/         # Fiche entreprise, Timeline CRM, lettre PDF & Brief IA
+│   │   ├── addCompanyModal/ / importCsvModal/ / enrichModal/ / dryRunModal/
+│   │   ├── batchAiReviewModal/ / interviewBriefModal/ / sentEmailDetailModal/
+│   │   ├── profileConfigCard/ / candidateKnowledgeCard/ / personasConfigCard/
+│   │   ├── smtpConfigCard/ / deliverabilityCard/ / dataMaintenanceCard/
+│   │   ├── envKeysConfigCard/     # Clés API (Serper, Hunter, Brave, Places, FT, LBA, INPI) & PostgreSQL (.env)
 │   │   ├── llmConfigCard/         # Cascade LLM gratuit (8 providers)
-│   │   ├── templateEditorCard/    # Éditeur templates, variables & PJ
-│   │   ├── campaignControlCard/   # Quota, paramètres campagne, logs & aperçu live
-│   │   └── mailerQueueCard/       # File d’envoi paginée & filtres
+│   │   ├── templateEditorCard/ / campaignControlCard/ / mailerQueueCard/
 │   └── layouts/                   # 1 dossier = 1 vue/onglet + index.ts, agrégé dans layouts/index.ts
 │       ├── collectLayout/
 │       ├── mailerLayout/          # Chargé paresseusement via React.lazy
 │       ├── historyLayout/         # Chargé paresseusement via React.lazy
+│       ├── analyticsLayout/       # Suivi & Stats + Kanban (React.lazy)
 │       └── configLayout/          # Chargé paresseusement via React.lazy
 ├── App.tsx                        # Composition des Providers + React.lazy / Suspense par onglet
 └── main.tsx                       # Importe ./utils/styles/index.scss
@@ -153,14 +151,14 @@ web/src/
    - Exécute les règles officielles SonarSource (`eslint-plugin-sonarjs`) sur `src/` et `web/src/` avec `--max-warnings 0` à chaque `npm test` (zéro erreur et zéro warning toléré).
 3. **Intégration Continue GitHub Actions** — [.github/workflows/ci.yml](.github/workflows/ci.yml) :
    - Démarre un conteneur PostgreSQL 16 isolé + Playwright Chromium et exécute `npm run test:all` sur chaque push/PR vers `main`.
-3. **Tests unitaires backend (`npm run test:unit`)** — `tests/unit/*.test.js` (`node:test`) :
-   - Couvrent la logique métier pure : normalisation, scoring, ciblage NAF, scraping HTML, matching OSM, catalogue LLM, rendu templates/variables et parsing des filtres.
-3. **Tests d’intégration API (`npm run test:api`)** — `tests/integration/*.test.js` :
-   - S’exécutent contre une base PostgreSQL **isolée** `cv_sender_test` (gérée par `tests/helpers/testDb.js`, ne touche jamais `cv_sender`).
-   - Valident pagination SQL, filtres, tri, facettes, sélection multi-pages `/sirens`, CRUD, exports, templates, aperçu, logs J+7 et masquage `.env`.
-4. **Tests unitaires frontend (`npm run test:web`)** — `web/src/**/__tests__/*.test.{ts,tsx}` (Vitest + Testing Library + jsdom) :
+4. **Tests unitaires backend (`npm run test:unit`)** — `tests/unit/*.test.js` (`node:test`) :
+   - Couvrent la logique métier pure : normalisation, scoring, ciblage NAF, scraping HTML/JSON-LD/ATS, matching OSM, boosters (France Travail, La Bonne Boîte v2, BODACC, BOAMP, LBA), INPI RNE, fiabilité SMTP, délivrabilité, catalogue LLM, rendu templates/variables et parsing des filtres.
+5. **Tests d’intégration API (`npm run test:api`)** — `tests/integration/*.test.js` :
+   - S’exécutent contre une base PostgreSQL **isolée** (`TEST_DATABASE_URL` ou dérivation `*_test` gérée par `tests/helpers/testDb.js`, ne touche jamais la base de production).
+   - Valident pagination SQL, filtres, tri, facettes, sélection multi-pages `/sirens`, CRUD, exports, templates, aperçu, logs J+7/J+14, endpoints boosters/INPI et masquage `.env`.
+6. **Tests unitaires frontend (`npm run test:web`)** — `web/src/**/__tests__/*.test.{ts,tsx}` (Vitest + Testing Library + jsdom) :
    - Couvrent `utils/scripts`, `API/models`, `hooks` et composants clés (`PaginationBar`, `CompaniesPanel`, etc.).
-5. **Tests E2E navigateur réel (`npm run test:e2e`)** — `tests/e2e/*.spec.mjs` (Playwright sur Chrome local) :
+7. **Tests E2E navigateur réel (`npm run test:e2e`)** — `tests/e2e/*.spec.mjs` (Playwright sur Chrome/Chromium local) :
    - Démarrent le serveur Express réel sur le port `3105` branché sur `cv_sender_test` et vérifient les parcours utilisateurs critiques (navigation, pagination, recherche, ajout/édition/drawer/suppression, modale enrichissement, mailer/templates/preview, historique J+7, configuration).
 
 ### Checklist obligatoire pour toute nouvelle feature ou bugfix

@@ -13,8 +13,10 @@ import { HttpError } from '../../middleware/index.js';
 import { resolvePostalCodeAndCommunes } from '../companies/geoService.js';
 import { fetchEntreprisesInRadius } from '../companies/entreprisesService.js';
 import { buildCollectFiltersFromBody } from '../companies/companyService.js';
+import { collectBoampCompanies } from '../companies/boampService.js';
 import { collectBodaccCompanies } from '../companies/bodaccService.js';
 import { collectFranceTravailOffers } from '../companies/franceTravailService.js';
+import { collectLaBonneBoiteCompanies } from '../companies/laBonneBoiteService.js';
 import { collectLbaCompanies } from '../companies/lbaService.js';
 import { enrichEntreprises } from '../enrichment/enricherService.js';
 import { runBatchAiPreparation } from '../mailer/batchAiService.js';
@@ -189,6 +191,7 @@ async function executeFetchJob(job, params) {
         useGooglePlaces: params.useGooglePlaces !== false,
         useHunter: params.useHunter !== false,
         useLlm: params.useLlm !== false,
+        useInpi: params.useInpi !== false,
         useHeadlessBrowser: Boolean(params.useHeadlessBrowser),
         skipAlreadyEnriched: Boolean(params.skipAlreadyEnriched),
         jobMode,
@@ -274,6 +277,7 @@ async function executeSelectiveEnrichJob(job, sirens, params) {
       useWebsiteCrawl: params.useWebsiteCrawl !== false,
       useHunter: params.useHunter !== false,
       useLlm: params.useLlm !== false,
+      useInpi: params.useInpi !== false,
       useHeadlessBrowser: Boolean(params.useHeadlessBrowser),
       skipAlreadyEnriched,
       onlyMissingEmail: Boolean(params.onlyMissingEmail),
@@ -383,6 +387,80 @@ export function launchCollectJob(params) {
   }
   const job = createJobRecord('fetch', 'starting', {});
   void executeFetchJob(job, params);
+  return { jobId: job.id };
+}
+
+export function launchLaBonneBoiteJob(params = {}) {
+  const cp = String(params.codePostal || '').trim();
+  if (!/^d{5}$/.test(cp)) {
+    throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
+  }
+
+  const job = createJobRecord('la-bonne-boite', 'geo', { percent: 0 });
+  const pushLog = createLogPusher(job, 200);
+
+  void (async () => {
+    try {
+      const result = await collectLaBonneBoiteCompanies({
+        codePostal: cp,
+        radiusKm: params.radiusKm,
+        romes: params.romes,
+        limit: params.limit,
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = result;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats: result, run: result.run });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
+  return { jobId: job.id };
+}
+
+export function launchBoampJob(params = {}) {
+  const cp = String(params.codePostal || '').trim();
+  if (!/^d{5}$/.test(cp)) {
+    throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
+  }
+
+  const job = createJobRecord('boamp', 'geo', { percent: 0 });
+  const pushLog = createLogPusher(job, 200);
+
+  void (async () => {
+    try {
+      const result = await collectBoampCompanies({
+        codePostal: cp,
+        days: params.days,
+        keywords: params.keywords,
+        limit: params.limit,
+        signal: job.controller.signal,
+        onLog: pushLog,
+        onProgress: (p) => {
+          job.progress = p;
+          broadcastEvent(job, 'progress', p);
+        },
+      });
+      job.result = result;
+      markJobFinished(job, job.controller.signal.aborted ? 'cancelled' : 'done');
+      broadcastEvent(job, 'done', { status: job.status, stats: result, run: result.run });
+    } catch (err) {
+      job.error = err.message;
+      markJobFinished(job, 'error');
+      pushLog(`ERREUR : ${err.message}`);
+      broadcastEvent(job, 'error', { message: err.message });
+    }
+  })();
+
   return { jobId: job.id };
 }
 
