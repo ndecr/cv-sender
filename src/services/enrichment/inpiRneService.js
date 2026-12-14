@@ -253,7 +253,7 @@ export async function fetchInpiCompanyBySiren(siren, signal = null) {
   if (!token) return null;
 
   let res = await fetchWithRetry(`${INPI_COMPANY_URL}/${cleanSiren}`, {
-    timeoutMs: 15000,
+    timeoutMs: 25000,
     retries: 0,
     signal,
     headers: {
@@ -265,7 +265,7 @@ export async function fetchInpiCompanyBySiren(siren, signal = null) {
   if (res.status === 401 && !signal?.aborted) {
     token = await getInpiAccessToken(signal, true);
     res = await fetchWithRetry(`${INPI_COMPANY_URL}/${cleanSiren}`, {
-      timeoutMs: 15000,
+      timeoutMs: 25000,
       retries: 0,
       signal,
       headers: {

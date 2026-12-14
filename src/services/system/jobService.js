@@ -392,7 +392,7 @@ export function launchCollectJob(params) {
 
 export function launchLaBonneBoiteJob(params = {}) {
   const cp = String(params.codePostal || '').trim();
-  if (!/^d{5}$/.test(cp)) {
+  if (!/^\d{5}$/.test(cp)) {
     throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
   }
 
@@ -429,7 +429,7 @@ export function launchLaBonneBoiteJob(params = {}) {
 
 export function launchBoampJob(params = {}) {
   const cp = String(params.codePostal || '').trim();
-  if (!/^d{5}$/.test(cp)) {
+  if (!/^\d{5}$/.test(cp)) {
     throw new HttpError(400, 'Code postal invalide (5 chiffres attendus, ex: 17139).');
   }
 

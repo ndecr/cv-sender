@@ -217,7 +217,7 @@ async function runLlmFallbackStep(
 
 async function runInpiRneStep(entreprise, sources, { inpiEnabled, signal, stats }) {
   if (!inpiEnabled || signal?.aborted) return;
-  if (!/^d{9}$/.test(String(entreprise.siren || ''))) return;
+  if (!/^\d{9}$/.test(String(entreprise.siren || ''))) return;
   const alreadyHasInpi = String(entreprise.notes || '').includes('[INPI RNE]');
   if (alreadyHasInpi && entreprise.dirigeant) return;
 
@@ -362,7 +362,7 @@ export async function enrichEntreprises({
       stats.skippedAlreadyEnriched++;
       return false;
     }
-    const needsInpi = useInpi && getInpiStatus().configured && /^d{9}$/.test(String(e.siren || '')) && !String(e.notes || '').includes('[INPI RNE]');
+    const needsInpi = useInpi && getInpiStatus().configured && /^\d{9}$/.test(String(e.siren || '')) && !String(e.notes || '').includes('[INPI RNE]');
     if (onlyMissingEmail) return !e.email;
     return !e.email || !e.telephone || !e.linkedin_url || needsInpi || (jobMode && !isJobEmail(e.email) && !e.page_recrutement);
   });

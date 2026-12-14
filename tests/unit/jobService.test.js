@@ -103,3 +103,18 @@ test('jobService.streamJobEvents rejoue event: error si le client SSE se connect
 
   registry.clear();
 });
+
+
+test('launchLaBonneBoiteJob et launchBoampJob acceptent un code postal 5 chiffres valide et rejettent les formats invalides', async () => {
+  const { launchBoampJob, launchLaBonneBoiteJob, cancelJobById } = await import('../../src/services/system/jobService.js');
+  assert.throws(() => launchLaBonneBoiteJob({ codePostal: 'abc' }), /Code postal invalide/);
+  assert.throws(() => launchBoampJob({ codePostal: 'ddddd' }), /Code postal invalide/);
+
+  const lbb = launchLaBonneBoiteJob({ codePostal: '17139', radiusKm: 20 });
+  assert.ok(lbb.jobId);
+  cancelJobById(lbb.jobId);
+
+  const boamp = launchBoampJob({ codePostal: '17139', days: 30 });
+  assert.ok(boamp.jobId);
+  cancelJobById(boamp.jobId);
+});

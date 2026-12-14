@@ -88,7 +88,10 @@ async function getFranceTravailAccessToken(signal = null) {
 
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
-    throw new Error(`Authentification France Travail échouée (HTTP ${res.status}) : ${txt.slice(0, 140)}`);
+    const hint = txt.includes('invalid_scope')
+      ? ' Vérifiez que l’API « Offres d’emploi v2 » est bien ajoutée à votre application sur francetravail.io.'
+      : '';
+    throw new Error(`Authentification France Travail échouée (HTTP ${res.status}) :${hint} ${txt.slice(0, 140)}`);
   }
 
   const json = await res.json();
