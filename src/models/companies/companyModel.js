@@ -323,6 +323,17 @@ export async function findCompanySirensByFilter(filters = {}, maxItems = 5000) {
 /**
  * Charge une sélection explicite d'entreprises (utilisé pour enrichissement, mailer, export).
  */
+export async function listCompanySirensByRunId(runId) {
+  const res = await pool.query(
+    `SELECT siren
+     FROM companies
+     WHERE last_run_id = $1
+     ORDER BY is_hiring_tech DESC, score DESC, distance_km ASC, nom_marque ASC`,
+    [Number(runId)]
+  );
+  return res.rows.map((r) => r.siren);
+}
+
 export async function listCompanies({ runId = null, sirens = null } = {}) {
   const { whereClause, params } = buildCompanyWhereClause({ runId, sirens });
   const sql = `
@@ -342,7 +353,7 @@ export async function listCompanies({ runId = null, sirens = null } = {}) {
   return res.rows.map(mapDbRowToCompany);
 }
 
-const UPSERT_BATCH_SIZE = 200;
+const UPSERT_BATCH_SIZE = 100;
 const UPSERT_COLUMNS_COUNT = 42;
 
 function resolveAllEmails(e) {

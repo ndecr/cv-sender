@@ -81,6 +81,7 @@ WorkingDirectory=/chemin/vers/cv-sender
 Environment=NODE_ENV=production
 Environment=API_HOST=0.0.0.0
 Environment=API_PORT=3001
+Environment=NODE_OPTIONS=--max-old-space-size=384
 ExecStart=/usr/local/bin/node /chemin/vers/cv-sender/src/server.js
 Restart=on-failure
 RestartSec=5

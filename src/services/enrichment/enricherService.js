@@ -1,4 +1,5 @@
 import {
+  getResourceLimits,
   mapWithConcurrency,
   applyTargetingMetadata,
   extractSafeContactName,
@@ -327,6 +328,9 @@ export async function enrichEntreprises({
   concurrency = 5,
   maxToEnrich = 0,
   useOsm = true,
+  preloadedOsmIndex = null,
+  skipOsmFetch = false,
+  closeBrowserOnFinish = true,
   useDomainGuess = true,
   useSerper = true,
   useBrave = true,
@@ -370,13 +374,19 @@ export async function enrichEntreprises({
   const targets = eligible.slice(0, maxToEnrich > 0 ? maxToEnrich : eligible.length);
   if (targets.length === 0) return stats;
 
-  let osmIndex = null;
-  if (useOsm && origin && !signal?.aborted) {
+  let osmIndex = preloadedOsmIndex;
+  if (!osmIndex && !skipOsmFetch && useOsm && origin && !signal?.aborted) {
     const osmRecords = await fetchOsmContacts(origin, radiusKm, signal);
     stats.osmLoaded = osmRecords.length;
     if (osmRecords.length > 0) osmIndex = buildOsmIndex(osmRecords);
   }
   if (signal?.aborted) return stats;
+
+  const effectiveConcurrency = Math.max(
+    1,
+    Math.min(Number(concurrency) || 2, getResourceLimits().maxConcurrency)
+  );
+  const pendingCheckpointBatch = [];
 
   let usedBrowser = false;
   const ctx = {
@@ -403,9 +413,12 @@ export async function enrichEntreprises({
   try {
     await mapWithConcurrency(
       targets,
-      concurrency,
+      effectiveConcurrency,
       (entreprise) => enrichSingleEntreprise(entreprise, ctx),
-      async (completed, total) => {
+      async (completed, total, item) => {
+        if (onCheckpoint && item) {
+          pendingCheckpointBatch.push(item);
+        }
         onProgress({
           completed,
           total,
@@ -414,14 +427,19 @@ export async function enrichEntreprises({
           websitesFound: stats.websitesFound,
           hiringTechFound: stats.hiringTechFound,
         });
-        if (onCheckpoint && completed > 0 && completed % checkpointEvery === 0) {
-          await onCheckpoint(targets.slice(0, completed));
+        if (onCheckpoint && pendingCheckpointBatch.length >= checkpointEvery) {
+          const delta = pendingCheckpointBatch.splice(0, pendingCheckpointBatch.length);
+          await onCheckpoint(delta);
         }
       },
       signal
     );
+    if (onCheckpoint && pendingCheckpointBatch.length > 0) {
+      const remaining = pendingCheckpointBatch.splice(0, pendingCheckpointBatch.length);
+      await onCheckpoint(remaining);
+    }
   } finally {
-    if (usedBrowser) {
+    if (usedBrowser && closeBrowserOnFinish) {
       await closeSharedBrowser();
     }
   }

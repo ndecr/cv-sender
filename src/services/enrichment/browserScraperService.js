@@ -1,6 +1,7 @@
 /* global document */
 import fs from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import { getResourceLimits } from '../../utils/index.js';
 import {
   detectStackKeywords,
   extractEmailsFromHtml,
@@ -67,8 +68,20 @@ export function getHeadlessBrowserStatus() {
 
 let sharedBrowser = null;
 let launchPromise = null;
+let pagesRenderedSinceLaunch = 0;
+let browserSerialQueue = Promise.resolve();
+
+function enqueueBrowserTask(fn) {
+  const run = browserSerialQueue.then(fn, fn);
+  browserSerialQueue = run.catch(() => {});
+  return run;
+}
 
 async function getSharedBrowser() {
+  const recycleLimit = getResourceLimits().browserRecycleEvery;
+  if (sharedBrowser && pagesRenderedSinceLaunch >= recycleLimit) {
+    await closeSharedBrowser();
+  }
   if (sharedBrowser && sharedBrowser.connected) return sharedBrowser;
   if (launchPromise) return launchPromise;
 
@@ -85,10 +98,17 @@ async function getSharedBrowser() {
         '--disable-dev-shm-usage',
         '--disable-gpu',
         '--no-first-run',
+        '--disable-extensions',
+        '--disable-background-networking',
+        '--disable-default-apps',
+        '--disable-sync',
+        '--mute-audio',
+        '--js-flags=--max-old-space-size=192',
       ],
     })
     .then((browser) => {
       sharedBrowser = browser;
+      pagesRenderedSinceLaunch = 0;
       browser.on('disconnected', () => {
         if (sharedBrowser === browser) sharedBrowser = null;
       });
@@ -103,6 +123,7 @@ async function getSharedBrowser() {
 }
 
 export async function closeSharedBrowser() {
+  pagesRenderedSinceLaunch = 0;
   if (sharedBrowser) {
     try {
       await sharedBrowser.close();
@@ -137,7 +158,8 @@ async function renderPageInTab(browser, url, timeoutMs = 11000) {
     // Attente courte pour laisser les SPA (React/Vue/Wix) hydrater le DOM / footer
     await new Promise((r) => setTimeout(r, 900));
 
-    const html = await page.content();
+    pagesRenderedSinceLaunch++;
+    const html = (await page.content()).slice(0, 500_000);
     // Respect strict : si page protégée par CAPTCHA / Turnstile, on abandonne immédiatement
     if (ANTI_BOT_MARKERS.test(html)) {
       return { blockedByBotGate: true };
@@ -195,7 +217,12 @@ function hasSatisfiedEmail(emails, jobMode) {
  * Fallback navigateur headless (Chrome local via puppeteer-core) utilisé uniquement
  * quand fetch() n'a pas trouvé d'email (sites SPA React/Vue/Wix ou emails injectés en JS).
  */
-export async function scrapeWebsiteWithBrowser(websiteUrl, options = {}) {
+export function scrapeWebsiteWithBrowser(websiteUrl, options = {}) {
+  if (!websiteUrl || options?.signal?.aborted) return Promise.resolve(null);
+  return enqueueBrowserTask(() => runBrowserScrapeUnlocked(websiteUrl, options));
+}
+
+async function runBrowserScrapeUnlocked(websiteUrl, options = {}) {
   const { jobMode = true, stackKeywords = undefined, signal = null } = options;
   if (!websiteUrl || signal?.aborted) return null;
 

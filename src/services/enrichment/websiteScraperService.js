@@ -1,6 +1,7 @@
 import {
   fetchWithRetry,
   normalizeFrenchPhone,
+  readResponseTextLimited,
   isJobEmail,
   JOB_EMAIL_EXACT_REGEX,
   JOB_EMAIL_PARTIAL_REGEX,
@@ -440,9 +441,9 @@ async function fetchHtmlPage(url, timeoutMs = 8000, signal = null) {
     if (!contentType.includes('text/html') && !contentType.includes('application/xhtml')) {
       return null;
     }
-    const text = await res.text();
+    const html = await readResponseTextLimited(res, MAX_HTML_BYTES);
     return {
-      html: text.slice(0, MAX_HTML_BYTES),
+      html,
       finalUrl: res.url || url,
     };
   } catch {

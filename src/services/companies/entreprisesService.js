@@ -1,6 +1,7 @@
 import {
   RateLimiter,
   fetchWithRetry,
+  getResourceLimits,
   isAbortError,
   mapEntrepriseRecord,
   isNoiseCompany,
@@ -106,7 +107,7 @@ function trySplitOversizedJob(job, filters, queue) {
   return 0;
 }
 
-function ingestBatchResults(results, bySiren, ctx) {
+function ingestBatchResults(results, store, ctx) {
   if (!Array.isArray(results)) return;
   for (const raw of results) {
     if (ctx.excludeOptout && raw.opposition_diffusion_commerciale) continue;
@@ -121,17 +122,27 @@ function ingestBatchResults(results, bySiren, ctx) {
       continue;
     }
 
-    const existing = bySiren.get(mapped.siren);
+    const existing = store.seenMeta.get(mapped.siren);
+    const isSiege = mapped.est_siege_dans_rayon === 'oui';
     const shouldReplace =
       !existing ||
-      (mapped.est_siege_dans_rayon === 'oui' && existing.est_siege_dans_rayon !== 'oui') ||
-      mapped.distance_km < existing.distance_km;
+      (isSiege && !existing.isSiege) ||
+      mapped.distance_km < existing.distanceKm;
     if (shouldReplace) {
-      bySiren.set(mapped.siren, mapped);
+      store.seenMeta.set(mapped.siren, { isSiege, distanceKm: mapped.distance_km });
+      store.pending.set(mapped.siren, mapped);
     }
 
-    if (ctx.limit > 0 && bySiren.size >= ctx.limit) return;
+    if (ctx.limit > 0 && store.seenMeta.size >= ctx.limit) return;
   }
+}
+
+async function flushPendingIfNeeded(store, onBatchFlush, flushSize, force = false) {
+  if (!onBatchFlush || store.pending.size === 0) return;
+  if (!force && store.pending.size < flushSize) return;
+  const batch = Array.from(store.pending.values());
+  store.pending.clear();
+  await onBatchFlush(batch);
 }
 
 async function fetchRemainingBatchPages({
@@ -142,13 +153,15 @@ async function fetchRemainingBatchPages({
   rateLimiter,
   signal,
   limit,
-  bySiren,
+  store,
   ingestCtx,
   progressState,
+  onBatchFlush,
+  flushSize,
   onProgress,
 }) {
   for (let page = 2; page <= totalPages; page++) {
-    if (signal?.aborted || (limit > 0 && bySiren.size >= limit)) break;
+    if (signal?.aborted || (limit > 0 && store.seenMeta.size >= limit)) break;
     const pageUrl = buildSearchUrl({
       communeCodes,
       page,
@@ -167,13 +180,14 @@ async function fetchRemainingBatchPages({
     if (!pageRes.ok) continue;
 
     const pageData = await pageRes.json();
-    ingestBatchResults(pageData.results, bySiren, ingestCtx);
+    ingestBatchResults(pageData.results, store, ingestCtx);
+    await flushPendingIfNeeded(store, onBatchFlush, flushSize, false);
 
     if (page % 5 === 0 || page === totalPages) {
       onProgress({
         processedBatches: progressState.processedBatches,
         totalBatches: progressState.totalBatches,
-        count: bySiren.size,
+        count: store.seenMeta.size,
         apiCalls: progressState.apiCalls,
         currentPage: page,
         currentTotalPages: totalPages,
@@ -195,11 +209,16 @@ export async function fetchEntreprisesInRadius({
   poste = '',
   limit = 0,
   batchSize = 10,
+  flushSize = getResourceLimits().fetchFlushSize,
+  onBatchFlush = null,
   signal = null,
   onProgress = () => {},
 }) {
   const rateLimiter = new RateLimiter(6);
-  const bySiren = new Map();
+  const store = {
+    seenMeta: new Map(),
+    pending: new Map(),
+  };
   const { nafChunks, clientSideNafSet } = planNafQueryStrategy(filters.naf);
   const queue = buildInitialBatchQueue(communes, batchSize, nafChunks);
   const ingestCtx = {
@@ -220,7 +239,7 @@ export async function fetchEntreprisesInRadius({
     apiCalls: 0,
   };
 
-  while (queue.length > 0 && !signal?.aborted && (limit === 0 || bySiren.size < limit)) {
+  while (queue.length > 0 && !signal?.aborted && (limit === 0 || store.seenMeta.size < limit)) {
     const job = queue.shift();
     const communeCodes = job.communes.map((c) => c.code);
     const firstPageUrl = buildSearchUrl({
@@ -253,7 +272,8 @@ export async function fetchEntreprisesInRadius({
       }
     }
 
-    ingestBatchResults(firstData.results, bySiren, ingestCtx);
+    ingestBatchResults(firstData.results, store, ingestCtx);
+    await flushPendingIfNeeded(store, onBatchFlush, flushSize, false);
 
     const totalPages = Math.min(firstData.total_pages || 1, Math.ceil(MAX_RESULTS_PER_QUERY / PER_PAGE));
     await fetchRemainingBatchPages({
@@ -264,17 +284,21 @@ export async function fetchEntreprisesInRadius({
       rateLimiter,
       signal,
       limit,
-      bySiren,
+      store,
       ingestCtx,
       progressState,
+      onBatchFlush,
+      flushSize,
       onProgress,
     });
+
+    await flushPendingIfNeeded(store, onBatchFlush, flushSize, true);
 
     progressState.processedBatches++;
     onProgress({
       processedBatches: progressState.processedBatches,
       totalBatches: progressState.totalBatches,
-      count: bySiren.size,
+      count: store.seenMeta.size,
       apiCalls: progressState.apiCalls,
       currentPage: totalPages,
       currentTotalPages: totalPages,
@@ -282,7 +306,12 @@ export async function fetchEntreprisesInRadius({
     });
   }
 
-  const list = Array.from(bySiren.values());
+  if (onBatchFlush) {
+    await flushPendingIfNeeded(store, onBatchFlush, flushSize, true);
+    return { streamed: true, count: store.seenMeta.size };
+  }
+
+  const list = Array.from(store.pending.values());
   list.sort((a, b) => a.distance_km - b.distance_km || a.raison_sociale.localeCompare(b.raison_sociale, 'fr'));
   return limit > 0 ? list.slice(0, limit) : list;
 }

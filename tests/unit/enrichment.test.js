@@ -147,3 +147,40 @@ test('domainFinderService & llmExtractorService court-circuitent immédiatement 
     null
   );
 });
+
+
+test('enricherService.enrichEntreprises flush uniquement les deltas O(N) sur onCheckpoint (anti-régression OOM)', async () => {
+  const entreprises = Array.from({ length: 6 }, (_, i) => ({
+    siren: `MAN-CHK00${i}`,
+    nom_marque: `Test Co ${i}`,
+    raison_sociale: `Test Co ${i}`,
+    email: '',
+    site_web: '',
+    all_emails: [],
+  }));
+  const flushedBatches = [];
+
+  await enricherService.enrichEntreprises({
+    entreprises,
+    concurrency: 2,
+    useOsm: false,
+    useDomainGuess: false,
+    useSerper: false,
+    useBrave: false,
+    useGooglePlaces: false,
+    useWebsiteCrawl: false,
+    useHunter: false,
+    useLlm: false,
+    useInpi: false,
+    useHeadlessBrowser: false,
+    checkpointEvery: 2,
+    onCheckpoint: async (batch) => {
+      flushedBatches.push(batch.map((c) => c.siren));
+    },
+  });
+
+  const totalFlushed = flushedBatches.reduce((acc, b) => acc + b.length, 0);
+  assert.equal(totalFlushed, 6, 'Chaque fiche ne doit être écrite qu’une seule fois (O(N), jamais O(N²))');
+  assert.equal(flushedBatches.length, 3);
+  assert.equal(new Set(flushedBatches.flat()).size, 6);
+});

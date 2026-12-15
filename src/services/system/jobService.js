@@ -5,11 +5,13 @@ import {
   getSenderProfile,
   isCompanyBlacklisted,
   listCompanies,
+  listCompanySirensByRunId,
   listEmailTemplates,
   updateSearchRunTotal,
   upsertCompanies,
 } from '../../models/index.js';
 import { HttpError } from '../../middleware/index.js';
+import { getResourceLimits, sleep } from '../../utils/index.js';
 import { resolvePostalCodeAndCommunes } from '../companies/geoService.js';
 import { fetchEntreprisesInRadius } from '../companies/entreprisesService.js';
 import { buildCollectFiltersFromBody } from '../companies/companyService.js';
@@ -18,7 +20,9 @@ import { collectBodaccCompanies } from '../companies/bodaccService.js';
 import { collectFranceTravailOffers } from '../companies/franceTravailService.js';
 import { collectLaBonneBoiteCompanies } from '../companies/laBonneBoiteService.js';
 import { collectLbaCompanies } from '../companies/lbaService.js';
+import { closeSharedBrowser } from '../enrichment/browserScraperService.js';
 import { enrichEntreprises } from '../enrichment/enricherService.js';
+import { buildOsmIndex, fetchOsmContacts } from '../enrichment/osmService.js';
 import { runBatchAiPreparation } from '../mailer/batchAiService.js';
 import { runMailerCampaign } from '../mailer/mailerService.js';
 
@@ -95,14 +99,173 @@ function createLogPusher(job, maxLogs = 150) {
   };
 }
 
+function computeGeoCentroid(companies) {
+  const withGeo = companies.filter(
+    (c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude)
+  );
+  if (withGeo.length === 0) return null;
+  return {
+    lat: withGeo.reduce((acc, c) => acc + c.latitude, 0) / withGeo.length,
+    lon: withGeo.reduce((acc, c) => acc + c.longitude, 0) / withGeo.length,
+  };
+}
+
+function accumulateEnrichStats(totalStats, chunkStats) {
+  totalStats.totalProcessed += chunkStats.totalProcessed;
+  totalStats.skippedAlreadyEnriched += chunkStats.skippedAlreadyEnriched;
+  totalStats.emailsFound += chunkStats.emailsFound;
+  totalStats.phonesFound += chunkStats.phonesFound;
+  totalStats.websitesFound += chunkStats.websitesFound;
+  totalStats.hiringTechFound += chunkStats.hiringTechFound;
+  totalStats.inpiEnriched += chunkStats.inpiEnriched || 0;
+}
+
+/**
+ * Enrichit une liste de SIREN par petits lots chargés depuis PostgreSQL (empreinte RAM O(1)).
+ */
+async function runChunkedEnrichment({
+  job,
+  sirens,
+  runId = null,
+  origin = null,
+  radiusKm = 50,
+  params = {},
+  stackKeywords,
+  preferredCategoryIds = [],
+  skipAlreadyEnriched = true,
+  pushLog,
+}) {
+  const limits = getResourceLimits();
+  const chunkSize = limits.enrichChunkSize;
+  const requestedConcurrency = Math.max(1, Math.min(12, Number(params.concurrency) || 5));
+  const safeConcurrency = Math.min(requestedConcurrency, limits.maxConcurrency);
+  const maxToEnrich = Math.max(0, Number(params.enrichLimit) || 0);
+  const useOsm = params.useOsm !== false;
+
+  if (limits.lowMemory) {
+    pushLog(
+      `Mode économie RAM (${limits.totalMemMb} Mo) : lots de ${chunkSize} fiches, parallélisme max ${safeConcurrency}, pause ${limits.chunkPauseMs} ms.`
+    );
+  }
+
+  const totalStats = {
+    totalProcessed: 0,
+    skippedAlreadyEnriched: 0,
+    osmLoaded: 0,
+    emailsFound: 0,
+    phonesFound: 0,
+    websitesFound: 0,
+    hiringTechFound: 0,
+    inpiEnriched: 0,
+  };
+
+  let osmIndex = null;
+  let osmFetched = false;
+  let loadedAny = false;
+  let scannedCount = 0;
+  const targetTotal = maxToEnrich > 0 ? Math.min(maxToEnrich, sirens.length) : sirens.length;
+
+  try {
+    for (let offset = 0; offset < sirens.length && !job.controller.signal.aborted; offset += chunkSize) {
+      if (maxToEnrich > 0 && totalStats.totalProcessed >= maxToEnrich) break;
+
+      const sliceSirens = sirens.slice(offset, offset + chunkSize);
+      const chunk = await listCompanies({ sirens: sliceSirens });
+      if (chunk.length === 0) continue;
+      loadedAny = true;
+
+      if (useOsm && !osmFetched && !job.controller.signal.aborted) {
+        osmFetched = true;
+        const osmOrigin = origin || computeGeoCentroid(chunk);
+        if (osmOrigin) {
+          pushLog('Chargement unique des contacts OpenStreetMap (Overpass) pour tous les lots…');
+          const osmRecords = await fetchOsmContacts(osmOrigin, radiusKm, job.controller.signal);
+          totalStats.osmLoaded = osmRecords.length;
+          if (osmRecords.length > 0) {
+            osmIndex = buildOsmIndex(osmRecords);
+          }
+        }
+      }
+
+      const remainingBudget =
+        maxToEnrich > 0 ? Math.max(0, maxToEnrich - totalStats.totalProcessed) : 0;
+      const baseProcessed = scannedCount;
+      const chunkStats = await enrichEntreprises({
+        entreprises: chunk,
+        origin,
+        radiusKm,
+        concurrency: safeConcurrency,
+        maxToEnrich: remainingBudget,
+        useOsm,
+        preloadedOsmIndex: osmIndex,
+        skipOsmFetch: true,
+        closeBrowserOnFinish: false,
+        useDomainGuess: params.useDomainGuess !== false,
+        useSerper: params.useSerper !== false,
+        useBrave: params.useBrave !== false,
+        useGooglePlaces: params.useGooglePlaces !== false,
+        useWebsiteCrawl: params.useWebsiteCrawl !== false,
+        useHunter: params.useHunter !== false,
+        useLlm: params.useLlm !== false,
+        useInpi: params.useInpi !== false,
+        useHeadlessBrowser: Boolean(params.useHeadlessBrowser),
+        skipAlreadyEnriched,
+        onlyMissingEmail: Boolean(params.onlyMissingEmail),
+        jobMode: params.jobMode !== false,
+        stackKeywords,
+        preferredCategoryIds,
+        signal: job.controller.signal,
+        checkpointEvery: chunk.length,
+        onCheckpoint: async (deltaBatch) => {
+          await upsertCompanies(deltaBatch, runId, true);
+        },
+        onProgress: (p) => {
+          job.progress = {
+            phase: 'enrich',
+            completed: Math.min(targetTotal, baseProcessed + p.completed),
+            total: targetTotal,
+            emailsFound: totalStats.emailsFound + p.emailsFound,
+            phonesFound: totalStats.phonesFound + p.phonesFound,
+            websitesFound: totalStats.websitesFound + p.websitesFound,
+            hiringTechFound: totalStats.hiringTechFound + p.hiringTechFound,
+          };
+          broadcastEvent(job, 'progress', job.progress);
+        },
+      });
+
+      accumulateEnrichStats(totalStats, chunkStats);
+      scannedCount += chunk.length;
+
+      job.progress = {
+        phase: 'enrich',
+        completed: Math.min(targetTotal, scannedCount),
+        total: targetTotal,
+        emailsFound: totalStats.emailsFound,
+        phonesFound: totalStats.phonesFound,
+        websitesFound: totalStats.websitesFound,
+        hiringTechFound: totalStats.hiringTechFound,
+      };
+      broadcastEvent(job, 'progress', job.progress);
+
+      if (offset + chunkSize < sirens.length && !job.controller.signal.aborted) {
+        await sleep(limits.chunkPauseMs, job.controller.signal);
+      }
+    }
+  } finally {
+    await closeSharedBrowser();
+  }
+
+  return { stats: totalStats, loadedAny };
+}
+
 async function executeFetchJob(job, params) {
   const { categoryIds, apiFilters } = buildCollectFiltersFromBody(params);
   const cp = String(params.codePostal || '').trim();
   const radiusKm = Math.max(1, Math.min(500, Number(params.radiusKm) || 50));
   const limit = Math.max(0, Number(params.limit) || 0);
   const poste = String(params.poste || '').trim();
-  const jobMode = params.jobMode !== false;
   const pushLog = createLogPusher(job, 150);
+  const limits = getResourceLimits();
 
   try {
     job.phase = 'geo';
@@ -135,10 +298,14 @@ async function executeFetchJob(job, params) {
     job.phase = 'fetch';
     broadcastEvent(job, 'phase', {
       phase: 'fetch',
-      message: 'Collecte des entreprises (API Recherche d’Entreprises)…',
+      message: 'Collecte en streaming (API Recherche d’Entreprises)…',
     });
 
-    const rawEntreprises = await fetchEntreprisesInRadius({
+    const blacklistSets = await getBlacklistSets();
+    let savedTotal = 0;
+    let blSkipped = 0;
+
+    await fetchEntreprisesInRadius({
       origin,
       communes,
       radiusKm,
@@ -149,6 +316,15 @@ async function executeFetchJob(job, params) {
       preferredCategoryIds: categoryIds,
       poste,
       limit,
+      flushSize: limits.fetchFlushSize,
+      onBatchFlush: async (batch) => {
+        const allowed = batch.filter((e) => !isCompanyBlacklisted(e, blacklistSets));
+        blSkipped += batch.length - allowed.length;
+        if (allowed.length > 0) {
+          await upsertCompanies(allowed, run.id, false);
+          savedTotal += allowed.length;
+        }
+      },
       signal: job.controller.signal,
       onProgress: (p) => {
         job.progress = { ...p, phase: 'fetch' };
@@ -156,58 +332,38 @@ async function executeFetchJob(job, params) {
       },
     });
 
-    const blacklistSets = await getBlacklistSets();
-    const entreprises = rawEntreprises.filter((e) => !isCompanyBlacklisted(e, blacklistSets));
-    const blSkipped = rawEntreprises.length - entreprises.length;
     if (blSkipped > 0) {
       pushLog(`${blSkipped} entreprise(s) ignorée(s) via votre Blacklist.`);
     }
 
-    await updateSearchRunTotal(run.id, entreprises.length);
-    await upsertCompanies(entreprises, run.id, false);
-    pushLog(`${entreprises.length} entreprises enregistrées en base PostgreSQL (run #${run.id}).`);
+    await updateSearchRunTotal(run.id, savedTotal);
+    pushLog(`${savedTotal} entreprises enregistrées en streaming dans PostgreSQL (run #${run.id}).`);
 
-    if (params.enrich && entreprises.length > 0 && !job.controller.signal.aborted) {
+    if (params.enrich && savedTotal > 0 && !job.controller.signal.aborted) {
       const profile = await getSenderProfile();
       const stackKeywords = params.stackKeywords || profile?.stackKeywords || undefined;
+      const runSirens = await listCompanySirensByRunId(run.id);
 
       job.phase = 'enrich';
       broadcastEvent(job, 'phase', {
         phase: 'enrich',
-        message: 'Enrichissement (emails, LinkedIn, stack tech /recrutement, MX)…',
+        message: `Enrichissement par lots (${runSirens.length} entreprises)…`,
       });
-      pushLog('Démarrage de l’enrichissement des contacts…');
+      pushLog(`Démarrage de l’enrichissement par lots sur ${runSirens.length} entreprises…`);
 
-      const enrichStats = await enrichEntreprises({
-        entreprises,
+      const { stats: enrichStats } = await runChunkedEnrichment({
+        job,
+        sirens: runSirens,
+        runId: run.id,
         origin,
         radiusKm,
-        concurrency: Math.max(1, Math.min(12, Number(params.concurrency) || 5)),
-        maxToEnrich: Math.max(0, Number(params.enrichLimit) || 0),
-        useOsm: params.useOsm !== false,
-        useDomainGuess: params.useDomainGuess !== false,
-        useSerper: params.useSerper !== false,
-        useBrave: params.useBrave !== false,
-        useGooglePlaces: params.useGooglePlaces !== false,
-        useHunter: params.useHunter !== false,
-        useLlm: params.useLlm !== false,
-        useInpi: params.useInpi !== false,
-        useHeadlessBrowser: Boolean(params.useHeadlessBrowser),
-        skipAlreadyEnriched: Boolean(params.skipAlreadyEnriched),
-        jobMode,
+        params,
         stackKeywords,
         preferredCategoryIds: categoryIds,
-        signal: job.controller.signal,
-        onCheckpoint: async (currentList) => {
-          await upsertCompanies(currentList, run.id, true);
-        },
-        onProgress: (p) => {
-          job.progress = { ...p, phase: 'enrich' };
-          broadcastEvent(job, 'progress', job.progress);
-        },
+        skipAlreadyEnriched: Boolean(params.skipAlreadyEnriched),
+        pushLog,
       });
 
-      await upsertCompanies(entreprises, run.id, true);
       pushLog(
         `Enrichissement terminé : ${enrichStats.emailsFound} emails, ${enrichStats.hiringTechFound} recrutent tech, ${enrichStats.websitesFound} sites.`
       );
@@ -217,7 +373,7 @@ async function executeFetchJob(job, params) {
     broadcastEvent(job, 'done', {
       status: job.status,
       runId: run.id,
-      count: entreprises.length,
+      count: savedTotal,
     });
   } catch (err) {
     if (job.controller.signal.aborted) {
@@ -238,62 +394,35 @@ async function executeSelectiveEnrichJob(job, sirens, params) {
 
   try {
     job.phase = 'enrich';
-    const subset = await listCompanies({ sirens });
-    if (subset.length === 0) {
-      throw new Error('Aucune entreprise correspondante en base.');
-    }
-
     const profile = await getSenderProfile();
     const stackKeywords = params.stackKeywords || profile?.stackKeywords || undefined;
     const skipAlreadyEnriched = params.skipAlreadyEnriched !== false;
 
-    const withGeo = subset.filter((c) => Number.isFinite(c.latitude) && Number.isFinite(c.longitude));
-    const origin =
-      withGeo.length > 0
-        ? {
-            lat: withGeo.reduce((acc, c) => acc + c.latitude, 0) / withGeo.length,
-            lon: withGeo.reduce((acc, c) => acc + c.longitude, 0) / withGeo.length,
-          }
-        : null;
-
     pushLog(
-      `Enrichissement ciblé sur ${subset.length} entreprises (${skipAlreadyEnriched ? 'ignore celles déjà enrichies' : 'force ré-enrichissement'})…`
+      `Enrichissement ciblé par lots sur ${sirens.length} entreprises (${skipAlreadyEnriched ? 'ignore celles déjà enrichies' : 'force ré-enrichissement'})…`
     );
     broadcastEvent(job, 'phase', {
       phase: 'enrich',
-      message: `Enrichissement de ${subset.length} entreprises sélectionnées…`,
+      message: `Enrichissement par lots de ${sirens.length} entreprises sélectionnées…`,
     });
 
-    const enrichStats = await enrichEntreprises({
-      entreprises: subset,
-      origin,
+    const { stats: enrichStats, loadedAny } = await runChunkedEnrichment({
+      job,
+      sirens,
+      runId: null,
+      origin: null,
       radiusKm: Number(params.radiusKm) || 50,
-      concurrency: Math.max(1, Math.min(12, Number(params.concurrency) || 5)),
-      useOsm: params.useOsm !== false,
-      useDomainGuess: params.useDomainGuess !== false,
-      useSerper: params.useSerper !== false,
-      useBrave: params.useBrave !== false,
-      useGooglePlaces: params.useGooglePlaces !== false,
-      useWebsiteCrawl: params.useWebsiteCrawl !== false,
-      useHunter: params.useHunter !== false,
-      useLlm: params.useLlm !== false,
-      useInpi: params.useInpi !== false,
-      useHeadlessBrowser: Boolean(params.useHeadlessBrowser),
-      skipAlreadyEnriched,
-      onlyMissingEmail: Boolean(params.onlyMissingEmail),
-      jobMode: params.jobMode !== false,
+      params,
       stackKeywords,
-      signal: job.controller.signal,
-      onCheckpoint: async (currentList) => {
-        await upsertCompanies(currentList, null, true);
-      },
-      onProgress: (p) => {
-        job.progress = { ...p, phase: 'enrich' };
-        broadcastEvent(job, 'progress', job.progress);
-      },
+      preferredCategoryIds: [],
+      skipAlreadyEnriched,
+      pushLog,
     });
 
-    await upsertCompanies(subset, null, true);
+    if (!loadedAny) {
+      throw new Error('Aucune entreprise correspondante en base.');
+    }
+
     pushLog(
       `Enrichissement sauvegardé : ${enrichStats.emailsFound} emails, ${enrichStats.hiringTechFound} recrutent tech` +
         (enrichStats.skippedAlreadyEnriched > 0

@@ -1,3 +1,5 @@
+import os from 'node:os';
+
 export const DEFAULT_USER_AGENT =
   'EntreprisesRayonCLI/1.0 (+https://recherche-entreprises.api.gouv.fr; contact-bot)';
 
@@ -126,6 +128,78 @@ export async function fetchWithRetry(url, options = {}) {
 /**
  * Exécute un traitement asynchrone sur un tableau avec concurrence bornée (annulable via signal).
  */
+/**
+ * Calcule des plafonds de mémoire/concurrence adaptés à la machine (ex. Raspberry Pi 2 Go).
+ */
+export function getResourceLimits(totalMemBytes = os.totalmem(), env = process.env) {
+  const totalGb = totalMemBytes / (1024 ** 3);
+  const forcedLow = env?.LOW_MEMORY_MODE === 'true';
+  const forcedNormal = env?.LOW_MEMORY_MODE === 'false';
+  const lowMemory = forcedLow || (!forcedNormal && totalGb <= 4.5);
+
+  const envConcurrency = Number(env?.MAX_ENRICH_CONCURRENCY);
+  const envChunk = Number(env?.ENRICH_CHUNK_SIZE);
+  const envFlush = Number(env?.FETCH_FLUSH_SIZE);
+
+  let maxConcurrency = lowMemory ? 2 : 8;
+  if (Number.isFinite(envConcurrency) && envConcurrency > 0) {
+    maxConcurrency = Math.max(1, Math.min(12, Math.round(envConcurrency)));
+  }
+
+  let enrichChunkSize = lowMemory ? 30 : 100;
+  if (Number.isFinite(envChunk) && envChunk >= 5) {
+    enrichChunkSize = Math.min(500, Math.round(envChunk));
+  }
+
+  let fetchFlushSize = lowMemory ? 200 : 500;
+  if (Number.isFinite(envFlush) && envFlush >= 25) {
+    fetchFlushSize = Math.min(2000, Math.round(envFlush));
+  }
+
+  return {
+    lowMemory,
+    totalMemMb: Math.round(totalMemBytes / (1024 * 1024)),
+    maxConcurrency,
+    enrichChunkSize,
+    fetchFlushSize,
+    chunkPauseMs: lowMemory ? 200 : 40,
+    browserRecycleEvery: lowMemory ? 15 : 40,
+  };
+}
+
+/**
+ * Lit une réponse HTTP en streaming en stoppant dès maxBytes pour éviter tout pic RAM sur de grosses pages.
+ */
+export async function readResponseTextLimited(response, maxBytes = 500_000) {
+  if (!response?.body || typeof response.body.getReader !== 'function') {
+    const raw = await response.text();
+    return raw.slice(0, maxBytes);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let totalBytes = 0;
+  let text = '';
+
+  try {
+    while (totalBytes < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      const remaining = maxBytes - totalBytes;
+      const slice = value.byteLength > remaining ? value.subarray(0, remaining) : value;
+      totalBytes += slice.byteLength;
+      text += decoder.decode(slice, { stream: totalBytes < maxBytes });
+      if (totalBytes >= maxBytes) {
+        await reader.cancel().catch(() => {});
+        break;
+      }
+    }
+    text += decoder.decode();
+    return text.slice(0, maxBytes);
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export async function mapWithConcurrency(items, concurrency, worker, onProgress, signal = null) {
   const results = new Array(items.length);
   let nextIndex = 0;
