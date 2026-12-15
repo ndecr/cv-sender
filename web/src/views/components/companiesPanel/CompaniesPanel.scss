@@ -1,4 +1,13 @@
+@use '../../../utils/styles/variables' as vars;
+
 .companies-panel-drawer-btn {
   min-height: 28px;
   padding: 0.2rem 0.45rem;
+}
+
+@media (max-width: #{vars.$bp-mobile}) {
+  .companies-panel-drawer-btn {
+    min-height: 40px;
+    padding: 0.35rem 0.75rem;
+  }
 }

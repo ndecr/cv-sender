@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, Briefcase, Building2, Play, SlidersHorizontal, Sparkles, Target, TrendingUp } from 'lucide-react';
+import { Award, Briefcase, Building2, ChevronDown, ChevronUp, Play, SlidersHorizontal, Sparkles, Target, TrendingUp } from 'lucide-react';
 import type { AppConfig, SearchSettings, TargetingPreset } from '../../../utils/types';
 import './SettingsPanel.scss';
 
@@ -34,6 +34,7 @@ export function SettingsPanel({
 }: SettingsPanelProps) {
   const [ftKeywords, setFtKeywords] = useState('');
   const [lbaRomes, setLbaRomes] = useState('M1805,M1802,M1806');
+  const [mobileOpen, setMobileOpen] = useState(false);
   const update = <K extends keyof SearchSettings>(key: K, value: SearchSettings[K]) => {
     onChange({ ...settings, [key]: value });
   };
@@ -54,8 +55,30 @@ export function SettingsPanel({
   };
 
   return (
-    <aside className="panel settings-panel" aria-label="Réglages de ciblage et de collecte">
+    <aside
+      className={`panel settings-panel ${mobileOpen ? 'settings-mobile-open' : 'settings-mobile-collapsed'}`}
+      aria-label="Réglages de ciblage et de collecte"
+    >
+      <button
+        type="button"
+        className="settings-mobile-toggle"
+        aria-expanded={mobileOpen}
+        onClick={() => setMobileOpen((prev) => !prev)}
+      >
+        <span className="settings-mobile-toggle-main">
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          <span>Collecte &amp; Boosters</span>
+        </span>
+        <span className="settings-mobile-toggle-meta">
+          <span className="badge badge-sector">
+            {settings.codePostal || 'CP —'} · {settings.radiusKm} km
+          </span>
+          {mobileOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+        </span>
+      </button>
+
       <form
+        className="settings-panel-form"
         onSubmit={(e) => {
           e.preventDefault();
           onStart();

@@ -41,7 +41,14 @@
 
 .batch-ai-pdf-iframe {
   width: 100%;
-  height: 440px;
+  height: min(440px, 54dvh);
   border: none;
   display: block;
+}
+
+@media (max-width: 640px) {
+  .batch-ai-dialog {
+    width: 100vw;
+    max-width: 100vw;
+  }
 }

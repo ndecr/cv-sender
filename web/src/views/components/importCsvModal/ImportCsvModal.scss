@@ -35,3 +35,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+@media (max-width: 640px) {
+  .import-csv-dialog {
+    width: 100vw;
+    max-width: 100vw;
+  }
+}

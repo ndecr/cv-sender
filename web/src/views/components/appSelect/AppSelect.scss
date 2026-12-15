@@ -1,3 +1,12 @@
+@use '../../../utils/styles/variables' as vars;
+
 .app-select-host {
   min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: #{vars.$bp-mobile}) {
+  .app-select-host {
+    flex: 1 1 140px;
+  }
 }

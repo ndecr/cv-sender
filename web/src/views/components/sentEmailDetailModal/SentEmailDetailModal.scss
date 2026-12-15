@@ -63,7 +63,14 @@
 
 .sent-pdf-iframe {
   width: 100%;
-  height: 460px;
+  height: min(460px, 54dvh);
   border: none;
   display: block;
+}
+
+@media (max-width: 640px) {
+  .sent-detail-dialog {
+    width: 100vw;
+    max-width: 100vw;
+  }
 }

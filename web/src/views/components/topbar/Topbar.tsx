@@ -29,45 +29,55 @@ export function Topbar() {
           <button
             type="button"
             className={`nav-tab ${activeTab === 'collect' ? 'active' : ''}`}
+            aria-current={activeTab === 'collect' ? 'page' : undefined}
             onClick={() => setActiveTab('collect')}
           >
-            <Database size={15} aria-hidden="true" />
-            Collecte &amp; Base
+            <Database size={17} aria-hidden="true" />
+            <span className="nav-label-full">Collecte &amp; Base</span>
+            <span className="nav-label-short">Collecte</span>
             <span className="nav-count">{totalCompanies.toLocaleString('fr-FR')}</span>
           </button>
           <button
             type="button"
             className={`nav-tab ${activeTab === 'mailer' ? 'active' : ''}`}
+            aria-current={activeTab === 'mailer' ? 'page' : undefined}
             onClick={() => setActiveTab('mailer')}
           >
-            <Mail size={15} aria-hidden="true" />
-            Mailer
+            <Mail size={17} aria-hidden="true" />
+            <span className="nav-label-full">Mailer</span>
+            <span className="nav-label-short">Mailer</span>
             <span className="nav-count">{companiesWithEmail.toLocaleString('fr-FR')}</span>
           </button>
           <button
             type="button"
             className={`nav-tab ${activeTab === 'history' ? 'active' : ''}`}
+            aria-current={activeTab === 'history' ? 'page' : undefined}
             onClick={() => setActiveTab('history')}
           >
-            <History size={15} aria-hidden="true" />
-            Historique
+            <History size={17} aria-hidden="true" />
+            <span className="nav-label-full">Historique</span>
+            <span className="nav-label-short">Histo</span>
             <span className="nav-count">{totalLogs.toLocaleString('fr-FR')}</span>
           </button>
           <button
             type="button"
             className={`nav-tab ${activeTab === 'analytics' ? 'active' : ''}`}
+            aria-current={activeTab === 'analytics' ? 'page' : undefined}
             onClick={() => setActiveTab('analytics')}
           >
-            <BarChart3 size={15} aria-hidden="true" />
-            Suivi &amp; Stats
+            <BarChart3 size={17} aria-hidden="true" />
+            <span className="nav-label-full">Suivi &amp; Stats</span>
+            <span className="nav-label-short">Suivi</span>
           </button>
           <button
             type="button"
             className={`nav-tab ${activeTab === 'config' ? 'active' : ''}`}
+            aria-current={activeTab === 'config' ? 'page' : undefined}
             onClick={() => setActiveTab('config')}
           >
-            <Settings size={15} aria-hidden="true" />
-            Configuration
+            <Settings size={17} aria-hidden="true" />
+            <span className="nav-label-full">Configuration</span>
+            <span className="nav-label-short">Config</span>
           </button>
         </nav>
       </div>

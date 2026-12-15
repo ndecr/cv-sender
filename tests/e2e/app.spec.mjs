@@ -357,4 +357,36 @@ test.describe('CV Sender — Tests E2E Anti-Régression', () => {
     await expect(page.locator('#k-inpi-user')).toBeVisible();
     await expect(page.locator('#k-inpi-pass')).toBeVisible();
   });
+
+  test('11. Responsive iPhone standard (390x844) & iPhone Air (420x912) : zéro débordement horizontal et navigation mobile', async ({
+    page,
+  }) => {
+    for (const viewport of [
+      { width: 390, height: 844 },
+      { width: 420, height: 912 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/');
+
+      const toggle = page.getByRole('button', { name: /Collecte & Boosters/i });
+      await expect(toggle).toBeVisible();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+
+      const overflowCollect = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth + 1
+      );
+      expect(overflowCollect).toBe(false);
+
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      for (const tabLabel of ['Mailer', 'Histo', 'Suivi', 'Config']) {
+        await page.locator('.nav-tab', { hasText: tabLabel }).click();
+        const hasOverflow = await page.evaluate(
+          () => document.documentElement.scrollWidth > window.innerWidth + 1
+        );
+        expect(hasOverflow).toBe(false);
+      }
+    }
+  });
 });

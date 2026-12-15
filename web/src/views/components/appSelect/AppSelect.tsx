@@ -114,7 +114,8 @@ export function AppSelect<T extends string = string>({
     return {
       container: (base) => ({
         ...base,
-        minWidth: minWidth ?? (isStatus ? 124 : 150),
+        minWidth: `min(${minWidth ?? (isStatus ? 124 : 150)}px, 100%)`,
+        maxWidth: '100%',
       }),
       control: (base, state) => ({
         ...base,

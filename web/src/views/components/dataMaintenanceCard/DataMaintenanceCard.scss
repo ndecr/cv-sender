@@ -60,4 +60,10 @@
   .blacklist-form {
     grid-template-columns: 1fr;
   }
+
+  .maintenance-sm-btn {
+    min-height: 38px;
+    padding: 0.35rem 0.7rem;
+    font-size: 0.8rem;
+  }
 }

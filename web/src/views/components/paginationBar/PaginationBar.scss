@@ -1,3 +1,4 @@
+@use '../../../utils/styles/variables' as vars;
 @use '../../../utils/styles/mixins' as mixins;
 
 .pagination-bar {
@@ -53,4 +54,27 @@
 
 .pagination-page-indicator strong {
   color: var(--text);
+}
+
+@media (max-width: 600px) {
+  .pagination-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.55rem;
+    padding: 0.7rem 0.85rem;
+  }
+
+  .pagination-info {
+    justify-content: space-between;
+  }
+
+  .pagination-controls {
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .pagination-btn {
+    min-height: 40px;
+    min-width: 40px;
+  }
 }

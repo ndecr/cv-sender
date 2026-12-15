@@ -1,3 +1,4 @@
+@use '../../../utils/styles/variables' as vars;
 @use '../../../utils/styles/mixins' as mixins;
 
 .campaign-counter-hint {
@@ -112,4 +113,31 @@
   align-items: center;
   gap: 0.35rem;
   font-weight: 500;
+}
+
+@media (max-width: #{vars.$bp-mobile}) {
+  .campaign-numbers-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .campaign-actions-row {
+    justify-content: stretch;
+  }
+
+  .campaign-actions-row .btn {
+    flex: 1 1 auto;
+  }
+
+  .email-preview-box {
+    padding: 0.8rem;
+  }
+
+  .email-preview-meta {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 0.3rem 0.5rem;
+  }
+
+  .email-preview-meta dd {
+    overflow-wrap: anywhere;
+  }
 }

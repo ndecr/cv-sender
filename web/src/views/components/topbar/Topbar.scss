@@ -1,3 +1,4 @@
+@use '../../../utils/styles/variables' as vars;
 @use '../../../utils/styles/mixins' as mixins;
 
 .topbar {
@@ -120,9 +121,122 @@
   color: var(--danger);
 }
 
+.nav-label-short {
+  display: none;
+}
+
 .api-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: currentColor;
+}
+
+/* iPhone & Mobile Navigation: slim safe-area topbar + native iOS bottom tab bar */
+@media (max-width: #{vars.$bp-mobile}) {
+  .topbar {
+    padding: max(0.5rem, env(safe-area-inset-top, 0px))
+      max(0.75rem, env(safe-area-inset-right, 0px)) 0.5rem
+      max(0.75rem, env(safe-area-inset-left, 0px));
+    gap: 0.45rem;
+    flex-wrap: nowrap;
+  }
+
+  .topbar-left {
+    gap: 0.5rem;
+    min-width: 0;
+  }
+
+  .topbar-logo {
+    width: 30px;
+    height: 30px;
+  }
+
+  .topbar h1 {
+    font-size: 0.94rem;
+    line-height: 1.15;
+  }
+
+  .topbar-subtitle {
+    display: none;
+  }
+
+  .topbar-right {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 58vw;
+    gap: 0.3rem;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .topbar-right::-webkit-scrollbar {
+    display: none;
+  }
+
+  .api-pill {
+    padding: 0.2rem 0.48rem;
+    font-size: 0.69rem;
+    flex-shrink: 0;
+  }
+
+  .nav-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.15rem;
+    border-radius: 0;
+    border: none;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    padding: 0.3rem max(0.35rem, env(safe-area-inset-right, 0px))
+      max(0.42rem, env(safe-area-inset-bottom, 0px))
+      max(0.35rem, env(safe-area-inset-left, 0px));
+    box-shadow: 0 -4px 20px rgba(15, 23, 42, 0.08);
+  }
+
+  .nav-tab {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.16rem;
+    min-height: 48px;
+    padding: 0.3rem 0.15rem;
+    font-size: 0.66rem;
+    font-weight: 600;
+    border-radius: 8px;
+  }
+
+  .nav-tab.active {
+    background: var(--brand-soft);
+    box-shadow: none;
+  }
+
+  .nav-label-full {
+    display: none;
+  }
+
+  .nav-label-short {
+    display: inline;
+    line-height: 1.1;
+  }
+
+  .nav-count {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    font-size: 0.6rem;
+    line-height: 1;
+    padding: 0.12rem 0.3rem;
+    max-width: 44px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

@@ -24,3 +24,15 @@
   align-items: center;
   gap: 0.45rem;
 }
+
+.secret-row .input {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (max-width: #{vars.$bp-mobile}) {
+  .config-grid,
+  .config-stack {
+    gap: 0.9rem;
+  }
+}

@@ -203,11 +203,11 @@ export function AnalyticsLayout() {
                 <tbody>
                   {data.bySector.map((row) => (
                     <tr key={row.secteur}>
-                      <td>{row.secteur}</td>
-                      <td>{row.total}</td>
-                      <td>{row.withEmail}</td>
-                      <td>{row.contacted}</td>
-                      <td>
+                      <td data-label="Secteur">{row.secteur}</td>
+                      <td data-label="Base">{row.total}</td>
+                      <td data-label="Emails">{row.withEmail}</td>
+                      <td data-label="Contactées">{row.contacted}</td>
+                      <td data-label="Conversion">
                         <strong>{pct(row.positive, row.contacted)}</strong> ({row.positive})
                       </td>
                     </tr>
@@ -240,10 +240,10 @@ export function AnalyticsLayout() {
                     <tbody>
                       {data.byTemplate.map((row) => (
                         <tr key={row.templateName}>
-                          <td>{row.templateName}</td>
-                          <td>{row.sent}</td>
-                          <td>{row.failed}</td>
-                          <td>
+                          <td data-label="Template">{row.templateName}</td>
+                          <td data-label="Envoyés">{row.sent}</td>
+                          <td data-label="Échecs">{row.failed}</td>
+                          <td data-label="Réponses">
                             <strong>{pct(row.positive, row.sent)}</strong> ({row.positive})
                           </td>
                         </tr>

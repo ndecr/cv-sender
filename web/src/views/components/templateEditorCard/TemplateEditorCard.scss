@@ -164,3 +164,23 @@
 .spam-check-error {
   color: #ef4444;
 }
+
+@media (max-width: #{vars.$bp-mobile}) {
+  .template-select-row {
+    flex-wrap: wrap;
+  }
+
+  .template-select-grow {
+    min-width: 100%;
+  }
+
+  .var-chip {
+    min-height: 36px;
+    padding: 0.35rem 0.62rem;
+  }
+
+  .var-guide-row {
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+}
