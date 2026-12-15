@@ -792,3 +792,10 @@ test('Nettoyage disque en cascade : suppression/purge logs efface sent_archive e
     fs.rmSync(tmpCoverDir, { recursive: true, force: true });
   }
 });
+
+
+test('GET /api/jobs/active retourne la liste des jobs en cours pour reconnexion automatique', async () => {
+  const res = await apiJson('/api/jobs/active');
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.data.jobs));
+});

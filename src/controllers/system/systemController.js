@@ -34,6 +34,10 @@ export function startCollectJob(req, res) {
   res.status(202).json(result);
 }
 
+export function getActiveJobs(_req, res) {
+  res.status(200).json({ jobs: jobService.listActiveJobs() });
+}
+
 export function streamJob(req, res) {
   jobService.streamJobEvents(req.params.jobId, req, res);
 }

@@ -68,7 +68,7 @@ export const CompanyRow = memo(function CompanyRow({
         <span className="cell-sub">{row.raison_sociale}</span>
       </td>
       <td data-label="Email & Contact">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', minWidth: 0, width: '100%' }}>
           {row.email && (
             <span
               className={`mx-dot ${getMxDotClass(row.mx_valid)}`}

@@ -121,7 +121,8 @@
   color: var(--danger);
 }
 
-.nav-label-short {
+.nav-label-short,
+.nav-count-mobile {
   display: none;
 }
 
@@ -164,10 +165,13 @@
   .topbar-right {
     flex-wrap: nowrap;
     overflow-x: auto;
-    max-width: 58vw;
+    max-width: 56vw;
     gap: 0.3rem;
+    padding-right: 1rem;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: linear-gradient(to right, #000 84%, transparent);
+    mask-image: linear-gradient(to right, #000 84%, transparent);
   }
 
   .topbar-right::-webkit-scrollbar {
@@ -206,12 +210,12 @@
     position: relative;
     flex-direction: column;
     justify-content: center;
-    gap: 0.16rem;
-    min-height: 48px;
-    padding: 0.3rem 0.15rem;
-    font-size: 0.66rem;
+    gap: 0.18rem;
+    min-height: 50px;
+    padding: 0.42rem 0.15rem 0.28rem;
+    font-size: 0.67rem;
     font-weight: 600;
-    border-radius: 8px;
+    border-radius: 10px;
   }
 
   .nav-tab.active {
@@ -219,7 +223,8 @@
     box-shadow: none;
   }
 
-  .nav-label-full {
+  .nav-label-full,
+  .nav-count-desktop {
     display: none;
   }
 
@@ -228,15 +233,19 @@
     line-height: 1.1;
   }
 
-  .nav-count {
+  .nav-count-mobile {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     position: absolute;
     top: 2px;
-    right: 4px;
-    font-size: 0.6rem;
+    left: calc(50% + 7px);
+    font-size: 0.58rem;
+    font-weight: 700;
     line-height: 1;
-    padding: 0.12rem 0.3rem;
-    max-width: 44px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    padding: 0.12rem 0.32rem;
+    border: 1.5px solid var(--surface);
+    background: var(--brand);
+    color: #fff;
   }
 }

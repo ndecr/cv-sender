@@ -1,5 +1,5 @@
 import { apiCalls } from '../APICalls';
-import type { SearchSettings } from '../../utils/types';
+import type { ActiveJobSnapshot, SearchSettings } from '../../utils/types';
 
 export class JobService {
   private static instance: JobService;
@@ -68,6 +68,10 @@ export class JobService {
     overwriteExisting?: boolean;
   }): Promise<{ jobId: string }> {
     return apiCalls.post<{ jobId: string }>('/jobs/prepare-ai', payload);
+  }
+
+  public getActiveJobs(): Promise<{ jobs: ActiveJobSnapshot[] }> {
+    return apiCalls.get<{ jobs: ActiveJobSnapshot[] }>('/jobs/active');
   }
 
   public async cancelJob(jobId: string): Promise<void> {

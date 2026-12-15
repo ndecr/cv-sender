@@ -54,6 +54,24 @@ function markJobFinished(job, status) {
   job.finishedAt = Date.now();
 }
 
+export function listActiveJobs() {
+  purgeExpiredJobs();
+  const active = [];
+  for (const job of jobs.values()) {
+    if (job.status !== 'running') continue;
+    active.push({
+      jobId: job.id,
+      type: job.type,
+      status: job.status,
+      phase: job.phase,
+      progress: job.progress || null,
+      createdAt: job.createdAt,
+    });
+  }
+  active.sort((a, b) => b.createdAt - a.createdAt);
+  return active;
+}
+
 export function _getJobsRegistryForTest() {
   return jobs;
 }

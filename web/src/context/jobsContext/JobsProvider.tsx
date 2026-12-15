@@ -14,6 +14,27 @@ import { ConfigContext } from '../configContext';
 import { UiContext } from '../uiContext';
 import { JobsContext, type JobsContextValue } from './JobsContext';
 
+function mapServerJobTypeToKind(serverType: string): JobKind {
+  switch (serverType) {
+    case 'mailer':
+      return 'mailer';
+    case 'france-travail':
+      return 'france-travail';
+    case 'la-bonne-boite':
+      return 'la-bonne-boite';
+    case 'bodacc':
+      return 'bodacc';
+    case 'boamp':
+      return 'boamp';
+    case 'lba':
+      return 'lba';
+    case 'prepare-ai':
+      return 'prepare-ai';
+    default:
+      return 'collect';
+  }
+}
+
 export function JobsProvider({ children }: { children: ReactNode }) {
   const ui = useContext(UiContext);
   const configCtx = useContext(ConfigContext);
@@ -33,16 +54,31 @@ export function JobsProvider({ children }: { children: ReactNode }) {
   const clearBatchAiSirens = useCallback(() => setLastBatchAiSirens([]), []);
 
   const eventSourceRef = useRef<EventSource | null>(null);
+  const activeJobIdRef = useRef<string | null>(null);
 
   const attachJobStream = useCallback(
     (jobId: string, kind: JobKind) => {
       eventSourceRef.current?.close();
+      activeJobIdRef.current = jobId;
       setActiveJobId(jobId);
       setActiveJobType(kind);
       setIsCancelling(false);
 
       const es = jobService.createEventSource(jobId);
       eventSourceRef.current = es;
+
+      es.addEventListener('init', (evt) => {
+        const data = JSON.parse((evt as MessageEvent<string>).data) as {
+          progress?: JobProgress;
+          logs?: JobLogEntry[];
+        };
+        if (data.progress) {
+          setProgress(data.progress);
+        }
+        if (Array.isArray(data.logs) && data.logs.length > 0) {
+          setLogs(data.logs.slice(-100));
+        }
+      });
 
       es.addEventListener('phase', (evt) => {
         const data = JSON.parse((evt as MessageEvent<string>).data) as {
@@ -65,6 +101,8 @@ export function JobsProvider({ children }: { children: ReactNode }) {
       es.addEventListener('done', async (evt) => {
         const data = JSON.parse((evt as MessageEvent<string>).data) as JobDonePayload;
         es.close();
+        eventSourceRef.current = null;
+        activeJobIdRef.current = null;
         setActiveJobId(null);
         setActiveJobType(null);
         setIsCancelling(false);
@@ -123,15 +161,17 @@ export function JobsProvider({ children }: { children: ReactNode }) {
           } catch {
             notify?.('error', 'Erreur pendant le traitement.');
           }
-        } else {
+        } else if (typeof document === 'undefined' || document.visibilityState === 'visible') {
           notify?.(
-            'error',
-            'Connexion temps réel interrompue avec le serveur. Actualisation des données…'
+            'info',
+            'Connexion temps réel interrompue — le traitement continue sur le serveur.'
           );
           setCompletedJobsVersion((v) => v + 1);
           void refreshConfig?.();
         }
         es.close();
+        eventSourceRef.current = null;
+        activeJobIdRef.current = null;
         setActiveJobId(null);
         setActiveJobType(null);
         setIsCancelling(false);
@@ -365,11 +405,37 @@ export function JobsProvider({ children }: { children: ReactNode }) {
     }
   }, [activeJobId, isCancelling, notify, refreshConfig]);
 
+  const syncActiveJob = useCallback(async () => {
+    const currentEs = eventSourceRef.current;
+    if (activeJobIdRef.current && currentEs && currentEs.readyState !== EventSource.CLOSED) {
+      return;
+    }
+    try {
+      const { jobs } = await jobService.getActiveJobs();
+      const active = jobs[0];
+      if (!active) return;
+      if (active.progress) {
+        setProgress(active.progress);
+      }
+      attachJobStream(active.jobId, mapServerJobTypeToKind(active.type));
+    } catch {
+      // Silencieux si le serveur redémarre ou est temporairement indisponible
+    }
+  }, [attachJobStream]);
+
   useEffect(() => {
+    void syncActiveJob();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void syncActiveJob();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       eventSourceRef.current?.close();
     };
-  }, []);
+  }, [syncActiveJob]);
 
   const value = useMemo<JobsContextValue>(
     () => ({

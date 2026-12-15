@@ -10,6 +10,15 @@ export type JobKind =
   | 'lba'
   | 'prepare-ai';
 
+export interface ActiveJobSnapshot {
+  jobId: string;
+  type: string;
+  status: string;
+  phase: string;
+  progress: JobProgress | null;
+  createdAt: number;
+}
+
 export interface JobLogEntry {
   ts: string;
   msg: string;

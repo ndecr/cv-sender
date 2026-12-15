@@ -118,3 +118,41 @@ test('launchLaBonneBoiteJob et launchBoampJob acceptent un code postal 5 chiffre
   assert.ok(boamp.jobId);
   cancelJobById(boamp.jobId);
 });
+
+
+test('jobService.listActiveJobs retourne uniquement les jobs en cours (running) pour la reconnexion SSE', async () => {
+  const { listActiveJobs, _getJobsRegistryForTest } = await import('../../src/services/system/jobService.js');
+  const registry = _getJobsRegistryForTest();
+  registry.set('active-test-1', {
+    id: 'active-test-1',
+    type: 'enrich',
+    status: 'running',
+    phase: 'enrich',
+    progress: { completed: 120, total: 5000 },
+    logs: [],
+    clients: new Set(),
+    controller: new AbortController(),
+    createdAt: Date.now(),
+    finishedAt: null,
+  });
+  registry.set('done-test-1', {
+    id: 'done-test-1',
+    type: 'enrich',
+    status: 'done',
+    phase: 'done',
+    progress: null,
+    logs: [],
+    clients: new Set(),
+    controller: new AbortController(),
+    createdAt: Date.now() - 1000,
+    finishedAt: Date.now(),
+  });
+  try {
+    const active = listActiveJobs();
+    assert.ok(active.some((j) => j.jobId === 'active-test-1' && j.progress.completed === 120));
+    assert.ok(!active.some((j) => j.jobId === 'done-test-1'));
+  } finally {
+    registry.delete('active-test-1');
+    registry.delete('done-test-1');
+  }
+});

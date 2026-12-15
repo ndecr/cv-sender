@@ -9,6 +9,9 @@
 .campaign-quota-row {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
   font-size: 0.8rem;
 }
 
@@ -117,7 +120,7 @@
 
 @media (max-width: #{vars.$bp-mobile}) {
   .campaign-numbers-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .campaign-actions-row {
